@@ -22,6 +22,8 @@ const TREE_VERTEX_SHADER = /* glsl */ `
   uniform float uGlowIntensity;
   uniform float uSpeed;
   uniform float uMotionBlur;
+  uniform float uRotationSpeed;
+  uniform float uRotationAngle;
 
   attribute float aSize;
   attribute float aPhase;
@@ -47,14 +49,32 @@ const TREE_VERTEX_SHADER = /* glsl */ `
     pos.z += cos(phaseZ) * swayStrength * 0.7;
     pos.y += sin(phaseY) * swayStrength * 0.2;
 
-    // Analytical breeze velocity vector for directional canopy light trails
-    vec3 vel = vec3(
+    // Local breeze velocity before tree rotation
+    vec3 breezeVel = vec3(
       cos(phaseX) * 0.85 * swayStrength,
       cos(phaseY) * 1.05 * swayStrength * 0.2,
       -sin(phaseZ) * 0.68 * swayStrength * 0.7
     );
+
+    // Rotate the entire Arbor tree structure around the Y-axis
+    float c = cos(uRotationAngle);
+    float s = sin(uRotationAngle);
+    pos.xz = vec2(
+      pos.x * c - pos.z * s,
+      pos.x * s + pos.z * c
+    );
+    breezeVel.xz = vec2(
+      breezeVel.x * c - breezeVel.z * s,
+      breezeVel.x * s + breezeVel.z * c
+    );
+
+    // Tangential world velocity from Y-axis rotation (rad/s = uRotationSpeed * 0.45)
+    float omega = uRotationSpeed * 0.45;
+    vec3 rotVel = vec3(-pos.z * omega, 0.0, pos.x * omega);
+    vec3 vel = breezeVel + rotVel;
+
     float velLen3 = length(vel);
-    vec3 stepBack = velLen3 > 1e-5 ? (vel / velLen3) * 0.28 : vec3(0.0, 0.28, 0.0);
+    vec3 stepBack = velLen3 > 1e-5 ? (vel / velLen3) * 0.32 : vec3(0.0, 0.28, 0.0);
 
     vec4 clipPos = projectionMatrix * modelViewMatrix * vec4(pos, 1.0);
     vec4 clipPrev = projectionMatrix * modelViewMatrix * vec4(pos - stepBack, 1.0);
@@ -64,7 +84,9 @@ const TREE_VERTEX_SHADER = /* glsl */ `
     screenVel.y = -screenVel.y;
     float sLen = length(screenVel);
     vTrailDir = sLen > 1e-5 ? (screenVel / sLen) : vec2(1.0, 0.0);
-    vBlurStrength = clamp(uMotionBlur * (0.28 + 0.72 * aHeightNorm), 0.0, 1.0);
+
+    float rotBoost = clamp(abs(uRotationSpeed) * 0.35 * (length(pos.xz) / 5.5), 0.0, 0.55);
+    vBlurStrength = clamp(uMotionBlur * (0.28 + 0.72 * aHeightNorm + rotBoost), 0.0, 1.0);
 
     vec4 mvPosition = modelViewMatrix * vec4(pos, 1.0);
     gl_Position = clipPos;
@@ -509,6 +531,8 @@ export function createPointCloudTree(
       uGlowIntensity: { value: 1.0 },
       uSpeed: { value: 1.0 },
       uMotionBlur: { value: 0.35 },
+      uRotationSpeed: { value: 0.15 },
+      uRotationAngle: { value: 0 },
     },
     vertexShader: TREE_VERTEX_SHADER,
     fragmentShader: TREE_FRAGMENT_SHADER,

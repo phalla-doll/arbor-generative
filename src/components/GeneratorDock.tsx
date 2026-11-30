@@ -464,6 +464,24 @@ export function GeneratorDock({
                   {params.motionBlur.toFixed(2)}
                 </span>
               </label>
+
+              <label className="flex items-center gap-2 text-[11px] text-white/55 whitespace-nowrap">
+                <span>Rotate</span>
+                <input
+                  type="range"
+                  min={-2}
+                  max={2}
+                  step={0.1}
+                  value={params.rotationSpeed}
+                  onChange={(e) => onChange({ rotationSpeed: parseFloat(e.target.value) })}
+                  className="arbor-slider w-16"
+                />
+                <span className="font-mono tabular-nums text-white/75 w-8 text-right">
+                  {params.rotationSpeed > 0
+                    ? `+${params.rotationSpeed.toFixed(1)}`
+                    : params.rotationSpeed.toFixed(1)}
+                </span>
+              </label>
             </div>
 
             {/* Playback, Parallax, Reset & Export Actions */}

@@ -11,6 +11,7 @@ export interface GeneratorParams {
   glow: number;
   density: number;
   motionBlur: number;
+  rotationSpeed: number;
   paused: boolean;
   parallax: boolean;
 }
@@ -196,6 +197,7 @@ export const ArborVortexCanvas = forwardRef<ArborCanvasHandle, ArborVortexCanvas
       let frameId = 0;
       let disposed = false;
       let simTime = 0;
+      let treeRotationAngle = 0;
       let lastNow = performance.now();
 
       const afterDraw = (cb: () => void) => {
@@ -232,6 +234,7 @@ export const ArborVortexCanvas = forwardRef<ArborCanvasHandle, ArborVortexCanvas
         const cur = paramsRef.current;
         if (!cur.paused) {
           simTime += dt;
+          treeRotationAngle += dt * cur.rotationSpeed * 0.45;
         }
 
         // Smooth exponential damping for mouse parallax
@@ -265,6 +268,8 @@ export const ArborVortexCanvas = forwardRef<ArborCanvasHandle, ArborVortexCanvas
           treeRef.current.material.uniforms.uGlowIntensity.value = cur.glow;
           treeRef.current.material.uniforms.uSpeed.value = cur.speed;
           treeRef.current.material.uniforms.uMotionBlur.value = cur.motionBlur;
+          treeRef.current.material.uniforms.uRotationSpeed.value = cur.rotationSpeed;
+          treeRef.current.material.uniforms.uRotationAngle.value = treeRotationAngle;
         }
 
         renderer.render(scene, camera);

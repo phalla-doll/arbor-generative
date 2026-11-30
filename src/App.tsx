@@ -19,6 +19,7 @@ const DEFAULT_PARAMS: GeneratorParams = {
   glow: 1.05,
   density: 1.0,
   motionBlur: 0.35,
+  rotationSpeed: 0.15,
   paused: false,
   parallax: true,
 };
@@ -34,7 +35,12 @@ export default function App() {
     if (typeof window === 'undefined' || !window.matchMedia) return;
     const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
     if (mq.matches) {
-      setParams((prev) => ({ ...prev, speed: 0.15, parallax: false }));
+      setParams((prev) => ({
+        ...prev,
+        speed: 0.15,
+        rotationSpeed: 0,
+        parallax: false,
+      }));
     }
   }, []);
 

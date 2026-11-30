@@ -448,6 +448,22 @@ export function GeneratorDock({
                   className="arbor-slider w-14"
                 />
               </label>
+
+              <label className="flex items-center gap-2 text-[11px] text-white/55 whitespace-nowrap">
+                <span>Blur</span>
+                <input
+                  type="range"
+                  min={0}
+                  max={1}
+                  step={0.05}
+                  value={params.motionBlur}
+                  onChange={(e) => onChange({ motionBlur: parseFloat(e.target.value) })}
+                  className="arbor-slider w-14"
+                />
+                <span className="font-mono tabular-nums text-white/75 w-7 text-right">
+                  {params.motionBlur.toFixed(2)}
+                </span>
+              </label>
             </div>
 
             {/* Playback, Parallax, Reset & Export Actions */}

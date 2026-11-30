@@ -33,6 +33,10 @@ function sanitizeParams(raw: unknown): GeneratorParams | null {
     speed: Math.min(2.4, Math.max(0, obj.speed)),
     glow: Math.min(1.5, Math.max(0.6, obj.glow)),
     density: Math.min(1.35, Math.max(0.55, obj.density)),
+    motionBlur:
+      typeof obj.motionBlur === 'number'
+        ? Math.min(1, Math.max(0, obj.motionBlur))
+        : 0.35,
     paused: Boolean(obj.paused),
     parallax: typeof obj.parallax === 'boolean' ? obj.parallax : true,
   };
@@ -87,6 +91,7 @@ export function paramsMatchPreset(a: GeneratorParams, b: GeneratorParams): boole
     Math.abs(a.speed - b.speed) < 0.001 &&
     Math.abs(a.glow - b.glow) < 0.001 &&
     Math.abs(a.density - b.density) < 0.001 &&
+    Math.abs(a.motionBlur - b.motionBlur) < 0.001 &&
     a.parallax === b.parallax
   );
 }

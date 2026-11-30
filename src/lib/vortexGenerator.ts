@@ -7,6 +7,7 @@ export interface VortexSystem {
     time: number;
     speed: number;
     glow: number;
+    motionBlur: number;
     pixelRatio: number;
     palette: PaletteConfig;
   }) => void;
@@ -29,6 +30,7 @@ const DISK_FRAGMENT_SHADER = /* glsl */ `
   uniform float uTime;
   uniform float uSpeed;
   uniform float uGlow;
+  uniform float uMotionBlur;
   uniform float uSeedOffset;
 
   uniform vec3 uInnerGlow;
@@ -62,7 +64,8 @@ const DISK_FRAGMENT_SHADER = /* glsl */ `
     float s2 = sin(rot * (freq * 2.0) - rId * 7.3 + 1.25);
     float s3 = cos(rot * (freq * 3.0) + rId * 5.9);
     float val = s1 * 0.56 + s2 * 0.29 + s3 * 0.15;
-    return smoothstep(-0.38, 0.8, val);
+    // Longer exposure stretches orbital arcs smoothly as uMotionBlur increases
+    return smoothstep(-0.38 - uMotionBlur * 0.24, 0.8 - uMotionBlur * 0.14, val);
   }
 
   // Three-harmonic razor-sharp concentric orbital filament synthesis
@@ -198,6 +201,7 @@ const DOTS_VERTEX_SHADER = /* glsl */ `
   uniform float uSpeed;
   uniform float uPixelRatio;
   uniform float uGlow;
+  uniform float uMotionBlur;
   uniform vec3 uDotNear;
   uniform vec3 uDotFar;
   uniform vec3 uWarmAccent;
@@ -209,6 +213,8 @@ const DOTS_VERTEX_SHADER = /* glsl */ `
 
   varying vec3 vColor;
   varying float vAlpha;
+  varying vec2 vTrailDir;
+  varying float vBlurStrength;
 
   void main() {
     // Slow Keplerian orbital drift
@@ -221,8 +227,24 @@ const DOTS_VERTEX_SHADER = /* glsl */ `
       sin(theta) * aRadius
     );
 
+    // Project orbital tangent into screen space for true perspective-accurate light trails
+    vec3 tangentDir = vec3(-sin(theta), 0.0, cos(theta));
+    vec4 clipPos = projectionMatrix * modelViewMatrix * vec4(pos, 1.0);
+    vec4 clipPrev = projectionMatrix * modelViewMatrix * vec4(pos - tangentDir * 0.35, 1.0);
+    vec2 ndcCur = clipPos.xy / max(0.0001, clipPos.w);
+    vec2 ndcPrev = clipPrev.xy / max(0.0001, clipPrev.w);
+    vec2 screenVel = ndcCur - ndcPrev;
+    // Flip Y for gl_PointCoord (which runs top-to-bottom)
+    screenVel.y = -screenVel.y;
+    float velLen = length(screenVel);
+    vTrailDir = velLen > 1e-5 ? (screenVel / velLen) : vec2(1.0, 0.0);
+
+    // Scale blur gracefully with speed and perspective foreshortening
+    float speedFactor = clamp(0.45 + abs(uSpeed) * 0.55, 0.0, 1.35);
+    vBlurStrength = clamp(uMotionBlur * speedFactor * smoothstep(0.0005, 0.008, velLen), 0.0, 1.0);
+
     vec4 mvPosition = modelViewMatrix * vec4(pos, 1.0);
-    gl_Position = projectionMatrix * mvPosition;
+    gl_Position = clipPos;
 
     float tRad = smoothstep(14.0, 31.5, aRadius);
     vec3 baseCol = mix(uDotNear, uDotFar, tRad);
@@ -242,20 +264,54 @@ const DOTS_VERTEX_SHADER = /* glsl */ `
     vAlpha = edgeFade * (0.52 + 0.48 * wave);
 
     float dist = max(1.0, -mvPosition.z);
-    gl_PointSize = clamp((aSize * uPixelRatio * 480.0) / dist, 1.1, 6.2);
+    float basePointSize = clamp((aSize * uPixelRatio * 480.0) / dist, 1.1, 6.2);
+    // Expand sprite quad proportionally to hold the directional trailing streak cleanly
+    gl_PointSize = clamp(basePointSize * (1.0 + vBlurStrength * 3.4), 1.1, 26.0);
   }
 `;
 
 const DOTS_FRAGMENT_SHADER = /* glsl */ `
   varying vec3 vColor;
   varying float vAlpha;
+  varying vec2 vTrailDir;
+  varying float vBlurStrength;
 
   void main() {
     vec2 uv = gl_PointCoord - vec2(0.5);
-    float d = length(uv);
-    if (d > 0.5) discard;
-    float disc = smoothstep(0.5, 0.14, d);
-    gl_FragColor = vec4(vColor * disc, vAlpha * disc);
+
+    // Transform into local motion-aligned frame: along (+head / -tail) and perp
+    vec2 dir = normalize(vTrailDir);
+    float along = dot(uv, dir);
+    float perp = dot(uv, vec2(-dir.y, dir.x));
+
+    // Compensate perpendicular thickness for sprite expansion so streaks stay razor-thin
+    float quadScale = 1.0 + vBlurStrength * 3.4;
+    float perpScaled = perp * quadScale;
+
+    // Shift bright incandescent head slightly forward as trail lengthens
+    float headOffset = vBlurStrength * 0.24;
+    float a = along - headOffset;
+
+    float trail;
+    if (a >= 0.0) {
+      // Crisp circular leading head
+      float rHead = length(vec2(a * quadScale, perpScaled));
+      trail = smoothstep(0.5, 0.12, rHead);
+    } else {
+      // Asymmetric tapering trailing light streak behind the leading point
+      float tailDist = -a;
+      float maxTail = mix(0.22, 0.72, vBlurStrength);
+      float alongFade = exp(-tailDist / max(0.05, maxTail * 0.42)) * smoothstep(maxTail, 0.0, tailDist);
+      float perpProfile = smoothstep(0.5, 0.08, abs(perpScaled) * (1.0 + tailDist * 0.85));
+      trail = alongFade * perpProfile;
+    }
+
+    if (trail < 0.004) discard;
+    // Slight luminance boost on the head, silky energy conservation across the tail
+    float headCore = exp(-(a * a * quadScale * quadScale + perpScaled * perpScaled) * 14.0) * 0.35;
+    float energy = (trail + headCore) * mix(1.0, 0.92, vBlurStrength);
+
+    gl_FragColor = vec4(vColor * energy, vAlpha * energy);
   }
 `;
 
@@ -264,6 +320,7 @@ const SPARKS_VERTEX_SHADER = /* glsl */ `
   uniform float uSpeed;
   uniform float uPixelRatio;
   uniform float uGlow;
+  uniform float uMotionBlur;
 
   attribute float aRadius;
   attribute float aAngle;
@@ -274,12 +331,15 @@ const SPARKS_VERTEX_SHADER = /* glsl */ `
 
   varying vec3 vColor;
   varying float vAlpha;
+  varying vec2 vTrailDir;
+  varying float vBlurStrength;
 
   void main() {
-    float drift = uTime * (0.16 * uSpeed) / pow(max(1.2, aRadius), 0.62);
-    float theta = aAngle + drift;
+    float angRate = (0.16 * uSpeed) / pow(max(1.2, aRadius), 0.62);
+    float theta = aAngle + uTime * angRate;
 
-    float yLoop = mod(aHeight + uTime * (0.09 + aPhase * 0.09) * max(0.25, uSpeed), 5.8);
+    float upRate = (0.09 + aPhase * 0.09) * max(0.25, uSpeed);
+    float yLoop = mod(aHeight + uTime * upRate, 5.8);
     float fadeY = smoothstep(0.0, 0.65, yLoop) * (1.0 - smoothstep(3.6, 5.8, yLoop));
 
     vec3 pos = vec3(
@@ -288,27 +348,65 @@ const SPARKS_VERTEX_SHADER = /* glsl */ `
       sin(theta) * aRadius
     );
 
+    // 3D velocity vector (orbital sweep + upward rise) projected into screen space
+    vec3 vel3D = vec3(-sin(theta) * aRadius * angRate, upRate * 1.4, cos(theta) * aRadius * angRate);
+    float velMag = length(vel3D);
+    vec3 velStep = velMag > 1e-4 ? (vel3D / velMag) * 0.4 : vec3(0.0, 0.4, 0.0);
+
+    vec4 clipPos = projectionMatrix * modelViewMatrix * vec4(pos, 1.0);
+    vec4 clipPrev = projectionMatrix * modelViewMatrix * vec4(pos - velStep, 1.0);
+    vec2 ndcCur = clipPos.xy / max(0.0001, clipPos.w);
+    vec2 ndcPrev = clipPrev.xy / max(0.0001, clipPrev.w);
+    vec2 screenVel = ndcCur - ndcPrev;
+    screenVel.y = -screenVel.y;
+    float sLen = length(screenVel);
+    vTrailDir = sLen > 1e-5 ? (screenVel / sLen) : vec2(0.0, -1.0);
+    vBlurStrength = clamp(uMotionBlur * clamp(0.5 + abs(uSpeed) * 0.5, 0.0, 1.25), 0.0, 1.0);
+
     vec4 mvPosition = modelViewMatrix * vec4(pos, 1.0);
-    gl_Position = projectionMatrix * mvPosition;
+    gl_Position = clipPos;
 
     float twinkle = 0.55 + 0.45 * sin(uTime * (2.0 + aPhase * 3.0) + aPhase * 24.0);
     vColor = aColor * (0.85 + 0.35 * uGlow) * twinkle;
     vAlpha = fadeY * twinkle * 0.62;
 
     float dist = max(1.0, -mvPosition.z);
-    gl_PointSize = clamp((aSize * uPixelRatio * 440.0) / dist, 1.0, 7.5);
+    float baseSize = clamp((aSize * uPixelRatio * 440.0) / dist, 1.0, 7.5);
+    gl_PointSize = clamp(baseSize * (1.0 + vBlurStrength * 3.2), 1.0, 28.0);
   }
 `;
 
 const SPARKS_FRAGMENT_SHADER = /* glsl */ `
   varying vec3 vColor;
   varying float vAlpha;
+  varying vec2 vTrailDir;
+  varying float vBlurStrength;
 
   void main() {
     vec2 uv = gl_PointCoord - vec2(0.5);
-    float d = length(uv);
-    if (d > 0.5) discard;
-    float glow = exp(-d * d * 22.0);
+    vec2 dir = normalize(vTrailDir);
+    float along = dot(uv, dir);
+    float perp = dot(uv, vec2(-dir.y, dir.x));
+
+    float quadScale = 1.0 + vBlurStrength * 3.2;
+    float perpScaled = perp * quadScale;
+    float headOffset = vBlurStrength * 0.24;
+    float a = along - headOffset;
+
+    float glow;
+    if (a >= 0.0) {
+      float d2 = a * a * quadScale * quadScale + perpScaled * perpScaled;
+      if (d2 > 0.25) discard;
+      glow = exp(-d2 * 22.0);
+    } else {
+      float tailDist = -a;
+      float maxTail = mix(0.24, 0.72, vBlurStrength);
+      float alongFade = exp(-tailDist / max(0.05, maxTail * 0.38)) * smoothstep(maxTail, 0.0, tailDist);
+      float perpGlow = exp(-perpScaled * perpScaled * 22.0);
+      glow = alongFade * perpGlow;
+    }
+
+    if (glow < 0.004) discard;
     gl_FragColor = vec4(vColor * glow, vAlpha * glow);
   }
 `;
@@ -357,6 +455,7 @@ export function createVortexSystem(
       uTime: { value: 0 },
       uSpeed: { value: 1.0 },
       uGlow: { value: 1.0 },
+      uMotionBlur: { value: 0.35 },
       uSeedOffset: { value: (seed % 997) * 0.37 },
       uInnerGlow: { value: new THREE.Vector3(...palette.innerGlow) },
       uWarmCoreA: { value: new THREE.Vector3(...palette.warmCoreA) },
@@ -433,6 +532,7 @@ export function createVortexSystem(
       uSpeed: { value: 1.0 },
       uPixelRatio: { value: Math.min(window.devicePixelRatio || 1, 2) },
       uGlow: { value: 1.0 },
+      uMotionBlur: { value: 0.35 },
       uDotNear: { value: new THREE.Vector3(...palette.dotNear) },
       uDotFar: { value: new THREE.Vector3(...palette.dotFar) },
       uWarmAccent: { value: new THREE.Vector3(...palette.warmCoreA) },
@@ -497,6 +597,7 @@ export function createVortexSystem(
       uSpeed: { value: 1.0 },
       uPixelRatio: { value: Math.min(window.devicePixelRatio || 1, 2) },
       uGlow: { value: 1.0 },
+      uMotionBlur: { value: 0.35 },
     },
     vertexShader: SPARKS_VERTEX_SHADER,
     fragmentShader: SPARKS_FRAGMENT_SHADER,
@@ -536,18 +637,21 @@ export function createVortexSystem(
     time,
     speed,
     glow,
+    motionBlur,
     pixelRatio,
     palette: activePalette,
   }: {
     time: number;
     speed: number;
     glow: number;
+    motionBlur: number;
     pixelRatio: number;
     palette: PaletteConfig;
   }) => {
     diskMat.uniforms.uTime.value = time;
     diskMat.uniforms.uSpeed.value = speed;
     diskMat.uniforms.uGlow.value = glow;
+    diskMat.uniforms.uMotionBlur.value = motionBlur;
     diskMat.uniforms.uInnerGlow.value.set(...activePalette.innerGlow);
     diskMat.uniforms.uWarmCoreA.value.set(...activePalette.warmCoreA);
     diskMat.uniforms.uWarmCoreB.value.set(...activePalette.warmCoreB);
@@ -560,6 +664,7 @@ export function createVortexSystem(
     dotMat.uniforms.uSpeed.value = speed;
     dotMat.uniforms.uPixelRatio.value = pixelRatio;
     dotMat.uniforms.uGlow.value = glow;
+    dotMat.uniforms.uMotionBlur.value = motionBlur;
     dotMat.uniforms.uDotNear.value.set(...activePalette.dotNear);
     dotMat.uniforms.uDotFar.value.set(...activePalette.dotFar);
     dotMat.uniforms.uWarmAccent.value.set(...activePalette.warmCoreA);
@@ -568,6 +673,7 @@ export function createVortexSystem(
     sparkMat.uniforms.uSpeed.value = speed;
     sparkMat.uniforms.uPixelRatio.value = pixelRatio;
     sparkMat.uniforms.uGlow.value = glow;
+    sparkMat.uniforms.uMotionBlur.value = motionBlur;
 
     glowMat.uniforms.uColorInner.value.set(...activePalette.innerGlow);
     glowMat.uniforms.uColorOuter.value.set(...activePalette.warmCoreA);

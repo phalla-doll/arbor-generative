@@ -10,6 +10,7 @@ export interface GeneratorParams {
   speed: number;
   glow: number;
   density: number;
+  motionBlur: number;
   paused: boolean;
   parallax: boolean;
 }
@@ -252,6 +253,7 @@ export const ArborVortexCanvas = forwardRef<ArborCanvasHandle, ArborVortexCanvas
             time: simTime,
             speed: cur.speed,
             glow: cur.glow,
+            motionBlur: cur.motionBlur,
             pixelRatio: currentPixelRatio,
             palette: activePalette,
           });
@@ -262,6 +264,7 @@ export const ArborVortexCanvas = forwardRef<ArborCanvasHandle, ArborVortexCanvas
           treeRef.current.material.uniforms.uPixelRatio.value = currentPixelRatio;
           treeRef.current.material.uniforms.uGlowIntensity.value = cur.glow;
           treeRef.current.material.uniforms.uSpeed.value = cur.speed;
+          treeRef.current.material.uniforms.uMotionBlur.value = cur.motionBlur;
         }
 
         renderer.render(scene, camera);

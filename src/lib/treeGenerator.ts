@@ -21,6 +21,7 @@ const TREE_VERTEX_SHADER = /* glsl */ `
   uniform float uPixelRatio;
   uniform float uGlowIntensity;
   uniform float uSpeed;
+  uniform float uMotionBlur;
 
   attribute float aSize;
   attribute float aPhase;
@@ -29,6 +30,8 @@ const TREE_VERTEX_SHADER = /* glsl */ `
 
   varying vec3 vColor;
   varying float vAlpha;
+  varying vec2 vTrailDir;
+  varying float vBlurStrength;
 
   void main() {
     vec3 pos = position;
@@ -36,12 +39,35 @@ const TREE_VERTEX_SHADER = /* glsl */ `
     // Gentle organic breeze: anchored at trunk base, softly swaying in upper canopy
     float swayStrength = pow(clamp(aHeightNorm, 0.0, 1.0), 1.65) * 0.14;
     float t = uTime * (0.4 + uSpeed * 0.16);
-    pos.x += sin(t * 0.85 + aPhase * 6.2831 + pos.y * 0.55) * swayStrength;
-    pos.z += cos(t * 0.68 + aPhase * 4.7123 + pos.x * 0.35) * swayStrength * 0.7;
-    pos.y += sin(t * 1.05 + aPhase * 9.4247) * swayStrength * 0.2;
+    float phaseX = t * 0.85 + aPhase * 6.2831 + pos.y * 0.55;
+    float phaseZ = t * 0.68 + aPhase * 4.7123 + pos.x * 0.35;
+    float phaseY = t * 1.05 + aPhase * 9.4247;
+
+    pos.x += sin(phaseX) * swayStrength;
+    pos.z += cos(phaseZ) * swayStrength * 0.7;
+    pos.y += sin(phaseY) * swayStrength * 0.2;
+
+    // Analytical breeze velocity vector for directional canopy light trails
+    vec3 vel = vec3(
+      cos(phaseX) * 0.85 * swayStrength,
+      cos(phaseY) * 1.05 * swayStrength * 0.2,
+      -sin(phaseZ) * 0.68 * swayStrength * 0.7
+    );
+    float velLen3 = length(vel);
+    vec3 stepBack = velLen3 > 1e-5 ? (vel / velLen3) * 0.28 : vec3(0.0, 0.28, 0.0);
+
+    vec4 clipPos = projectionMatrix * modelViewMatrix * vec4(pos, 1.0);
+    vec4 clipPrev = projectionMatrix * modelViewMatrix * vec4(pos - stepBack, 1.0);
+    vec2 ndcCur = clipPos.xy / max(0.0001, clipPos.w);
+    vec2 ndcPrev = clipPrev.xy / max(0.0001, clipPrev.w);
+    vec2 screenVel = ndcCur - ndcPrev;
+    screenVel.y = -screenVel.y;
+    float sLen = length(screenVel);
+    vTrailDir = sLen > 1e-5 ? (screenVel / sLen) : vec2(1.0, 0.0);
+    vBlurStrength = clamp(uMotionBlur * (0.28 + 0.72 * aHeightNorm), 0.0, 1.0);
 
     vec4 mvPosition = modelViewMatrix * vec4(pos, 1.0);
-    gl_Position = projectionMatrix * mvPosition;
+    gl_Position = clipPos;
 
     // Delicate constellation shimmer per particle
     float twinkle = 0.74 + 0.26 * sin(uTime * (1.1 + fract(aPhase * 17.31) * 2.1) + aPhase * 31.415);
@@ -53,25 +79,45 @@ const TREE_VERTEX_SHADER = /* glsl */ `
     vAlpha = canopyFade * (0.7 + 0.3 * twinkle);
 
     float dist = max(1.0, -mvPosition.z);
-    // Calibrated for telephoto camZ ~ 38 so each particle stays crisp and jewel-like
-    gl_PointSize = clamp((aSize * uPixelRatio * 560.0) / dist, 1.1, 16.0);
+    float basePointSize = clamp((aSize * uPixelRatio * 560.0) / dist, 1.1, 16.0);
+    gl_PointSize = clamp(basePointSize * (1.0 + vBlurStrength * 1.9), 1.1, 28.0);
   }
 `;
 
 const TREE_FRAGMENT_SHADER = /* glsl */ `
   varying vec3 vColor;
   varying float vAlpha;
+  varying vec2 vTrailDir;
+  varying float vBlurStrength;
 
   void main() {
     vec2 uv = gl_PointCoord - vec2(0.5);
-    float d = length(uv);
-    if (d > 0.5) discard;
+    vec2 dir = normalize(vTrailDir);
+    float along = dot(uv, dir);
+    float perp = dot(uv, vec2(-dir.y, dir.x));
 
-    // Pin-sharp incandescent core with delicate soft halo
-    float core = exp(-d * d * 28.0);
-    float halo = smoothstep(0.5, 0.04, d) * 0.32;
-    float strength = core + halo;
+    float quadScale = 1.0 + vBlurStrength * 1.9;
+    float perpScaled = perp * quadScale;
+    float headOffset = vBlurStrength * 0.18;
+    float a = along - headOffset;
 
+    float strength;
+    if (a >= 0.0) {
+      float d = length(vec2(a * quadScale, perpScaled));
+      if (d > 0.5) discard;
+      float core = exp(-d * d * 28.0);
+      float halo = smoothstep(0.5, 0.04, d) * 0.32;
+      strength = core + halo;
+    } else {
+      float tailDist = -a;
+      float maxTail = mix(0.24, 0.64, vBlurStrength);
+      float alongFade = exp(-tailDist / max(0.05, maxTail * 0.36)) * smoothstep(maxTail, 0.0, tailDist);
+      float corePerp = exp(-perpScaled * perpScaled * 28.0);
+      float haloPerp = smoothstep(0.5, 0.04, abs(perpScaled)) * 0.32;
+      strength = alongFade * (corePerp + haloPerp);
+    }
+
+    if (strength < 0.004) discard;
     gl_FragColor = vec4(vColor * strength, vAlpha * strength);
   }
 `;
@@ -462,6 +508,7 @@ export function createPointCloudTree(
       uPixelRatio: { value: Math.min(window.devicePixelRatio || 1, 2) },
       uGlowIntensity: { value: 1.0 },
       uSpeed: { value: 1.0 },
+      uMotionBlur: { value: 0.35 },
     },
     vertexShader: TREE_VERTEX_SHADER,
     fragmentShader: TREE_FRAGMENT_SHADER,

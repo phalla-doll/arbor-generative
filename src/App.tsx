@@ -18,6 +18,7 @@ const DEFAULT_PARAMS: GeneratorParams = {
   speed: 1.0,
   glow: 1.05,
   density: 1.0,
+  motionBlur: 0.35,
   paused: false,
   parallax: true,
 };

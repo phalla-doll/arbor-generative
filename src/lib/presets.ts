@@ -1,9 +1,19 @@
 import { PALETTES, type PaletteId } from './prng';
 import type { GeneratorParams } from '../components/ArborVortexCanvas';
 
+export const PRESET_TAGS = [
+  'Ambient',
+  'High-Energy',
+  'Minimalist',
+  'Cinematic',
+] as const;
+
+export type PresetTag = (typeof PRESET_TAGS)[number];
+
 export interface UserPreset {
   id: string;
   name: string;
+  tags: PresetTag[];
   params: GeneratorParams;
   createdAt: number;
 }
@@ -12,6 +22,24 @@ const STORAGE_KEY = 'arbor_vortex_user_presets_v1';
 
 function isValidPaletteId(value: unknown): value is PaletteId {
   return typeof value === 'string' && value in PALETTES;
+}
+
+function isValidPresetTag(value: unknown): value is PresetTag {
+  return (
+    typeof value === 'string' &&
+    (PRESET_TAGS as readonly string[]).includes(value)
+  );
+}
+
+function sanitizeTags(raw: unknown): PresetTag[] {
+  if (!Array.isArray(raw)) return [];
+  const unique: PresetTag[] = [];
+  for (const item of raw) {
+    if (isValidPresetTag(item) && !unique.includes(item)) {
+      unique.push(item);
+    }
+  }
+  return unique;
 }
 
 function sanitizeParams(raw: unknown): GeneratorParams | null {
@@ -72,6 +100,7 @@ export function loadUserPresets(): UserPreset[] {
         valid.push({
           id: rec.id,
           name: rec.name.trim(),
+          tags: sanitizeTags(rec.tags),
           params,
           createdAt: typeof rec.createdAt === 'number' ? rec.createdAt : Date.now(),
         });

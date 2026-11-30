@@ -14,10 +14,16 @@ import {
   RotateCcw,
   Shuffle,
   SlidersHorizontal,
+  Tag,
   Trash2,
 } from 'lucide-react';
 import { PALETTES, type PaletteId } from '../lib/prng';
-import { paramsMatchPreset, type UserPreset } from '../lib/presets';
+import {
+  PRESET_TAGS,
+  paramsMatchPreset,
+  type PresetTag,
+  type UserPreset,
+} from '../lib/presets';
 import type { GeneratorParams } from './ArborVortexCanvas';
 
 interface GeneratorDockProps {
@@ -26,8 +32,9 @@ interface GeneratorDockProps {
   onReset: () => void;
   onExportPng: () => void;
   presets: UserPreset[];
-  onSavePreset: (name: string) => void;
+  onSavePreset: (name: string, tags: PresetTag[]) => void;
   onApplyPreset: (preset: UserPreset) => void;
+  onUpdatePresetTags: (id: string, tags: PresetTag[]) => void;
   onDeletePreset: (id: string) => void;
   open: boolean;
   onToggleOpen: () => void;
@@ -58,6 +65,7 @@ export function GeneratorDock({
   presets,
   onSavePreset,
   onApplyPreset,
+  onUpdatePresetTags,
   onDeletePreset,
   open,
   onToggleOpen,
@@ -65,12 +73,19 @@ export function GeneratorDock({
   const [themeMenuOpen, setThemeMenuOpen] = useState(false);
   const [presetMenuOpen, setPresetMenuOpen] = useState(false);
   const [presetName, setPresetName] = useState('');
+  const [selectedSaveTags, setSelectedSaveTags] = useState<PresetTag[]>([]);
+  const [activeTagFilter, setActiveTagFilter] = useState<'All' | PresetTag>('All');
+  const [editingPresetId, setEditingPresetId] = useState<string | null>(null);
 
   const themeDropdownRef = useRef<HTMLDivElement | null>(null);
   const presetDropdownRef = useRef<HTMLDivElement | null>(null);
 
   const activePalette = PALETTES[params.paletteId];
   const matchedPreset = presets.find((p) => paramsMatchPreset(params, p.params));
+  const filteredPresets =
+    activeTagFilter === 'All'
+      ? presets
+      : presets.filter((p) => p.tags.includes(activeTagFilter));
 
   // Keyboard shortcuts: H toggles dock, Space toggles play/pause, Escape closes popovers
   useEffect(() => {
@@ -103,8 +118,16 @@ export function GeneratorDock({
     if (!open) {
       setThemeMenuOpen(false);
       setPresetMenuOpen(false);
+      setEditingPresetId(null);
     }
   }, [open]);
+
+  // Clear inline tag edit state when preset menu closes
+  useEffect(() => {
+    if (!presetMenuOpen) {
+      setEditingPresetId(null);
+    }
+  }, [presetMenuOpen]);
 
   // Close popovers when clicking outside
   useEffect(() => {
@@ -135,10 +158,30 @@ export function GeneratorDock({
     onChange({ seed: nextSeed });
   };
 
+  const toggleSaveTag = (tag: PresetTag) => {
+    setSelectedSaveTags((prev) =>
+      prev.includes(tag) ? prev.filter((item) => item !== tag) : [...prev, tag]
+    );
+  };
+
+  const toggleExistingPresetTag = (preset: UserPreset, tag: PresetTag) => {
+    const nextTags = preset.tags.includes(tag)
+      ? preset.tags.filter((item) => item !== tag)
+      : [...preset.tags, tag];
+    onUpdatePresetTags(preset.id, nextTags);
+  };
+
   const handleSaveSubmit = (e: FormEvent) => {
     e.preventDefault();
-    onSavePreset(presetName);
+    onSavePreset(presetName, selectedSaveTags);
+    if (
+      activeTagFilter !== 'All' &&
+      !selectedSaveTags.includes(activeTagFilter)
+    ) {
+      setActiveTagFilter('All');
+    }
     setPresetName('');
+    setSelectedSaveTags([]);
   };
 
   const sliderItems = [
@@ -396,96 +439,247 @@ export function GeneratorDock({
                   <div
                     role="dialog"
                     aria-label="Custom presets"
-                    className="absolute bottom-full left-0 mb-2 w-[288px] rounded-xl border border-white/15 bg-[#0d0f14] p-2.5 shadow-2xl z-40"
+                    className="absolute bottom-full left-0 mb-2 w-[348px] max-w-[calc(100vw-32px)] rounded-xl border border-white/15 bg-[#0d0f14] p-3 shadow-2xl z-40"
                   >
-                    <form onSubmit={handleSaveSubmit} className="flex items-center gap-1.5">
-                      <input
-                        type="text"
-                        value={presetName}
-                        onChange={(e) => setPresetName(e.target.value)}
-                        maxLength={32}
-                        placeholder="Save current preset..."
-                        aria-label="Preset name"
-                        className="flex-1 min-w-0 h-8 rounded-lg border border-white/12 bg-[#08090c] px-2.5 text-[12px] text-white placeholder:text-white/35 focus:outline-none focus:border-white/35"
-                      />
-                      <button
-                        type="submit"
-                        className="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg bg-white text-black text-[12px] font-medium hover:bg-white/90 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                      >
-                        <Plus className="w-3.5 h-3.5" />
-                        <span>Save</span>
-                      </button>
+                    <form onSubmit={handleSaveSubmit} className="space-y-2">
+                      <div className="flex items-center gap-1.5">
+                        <input
+                          type="text"
+                          value={presetName}
+                          onChange={(e) => setPresetName(e.target.value)}
+                          maxLength={32}
+                          placeholder="Save current preset..."
+                          aria-label="Preset name"
+                          className="flex-1 min-w-0 h-8 rounded-lg border border-white/12 bg-[#08090c] px-2.5 text-[12px] text-white placeholder:text-white/35 focus:outline-none focus:border-white/35"
+                        />
+                        <button
+                          type="submit"
+                          className="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg bg-white text-black text-[12px] font-medium hover:bg-white/90 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                          <span>Save</span>
+                        </button>
+                      </div>
+
+                      {/* Category Tag Selector for New Preset */}
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[11px] text-white/45 shrink-0">Tags</span>
+                        <div
+                          className="flex flex-wrap items-center justify-end gap-1"
+                          role="group"
+                          aria-label="Choose tags for new preset"
+                        >
+                          {PRESET_TAGS.map((tag) => {
+                            const selected = selectedSaveTags.includes(tag);
+                            return (
+                              <button
+                                key={tag}
+                                type="button"
+                                aria-pressed={selected}
+                                onClick={() => toggleSaveTag(tag)}
+                                className={`h-6 px-2 rounded-md border text-[11px] font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40 ${
+                                  selected
+                                    ? 'border-white/30 bg-white/16 text-white'
+                                    : 'border-white/10 bg-[#12141a] text-white/55 hover:text-white hover:border-white/20'
+                                }`}
+                              >
+                                {tag}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
                     </form>
 
-                    <div className="mt-2.5 pt-2 border-t border-white/10 max-h-[220px] overflow-y-auto space-y-1">
+                    {/* Category Filter Bar */}
+                    <div
+                      role="group"
+                      aria-label="Filter presets by category"
+                      className="mt-2.5 pt-2.5 border-t border-white/10 flex flex-wrap items-center gap-1"
+                    >
+                      {(['All', ...PRESET_TAGS] as const).map((filterOption) => {
+                        const isSelected = activeTagFilter === filterOption;
+                        const count =
+                          filterOption === 'All'
+                            ? presets.length
+                            : presets.filter((p) => p.tags.includes(filterOption)).length;
+                        return (
+                          <button
+                            key={filterOption}
+                            type="button"
+                            aria-pressed={isSelected}
+                            onClick={() =>
+                              setActiveTagFilter((prev) =>
+                                prev === filterOption && filterOption !== 'All'
+                                  ? 'All'
+                                  : filterOption
+                              )
+                            }
+                            className={`inline-flex items-center gap-1 h-7 px-2 rounded-md text-[11px] font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40 ${
+                              isSelected
+                                ? 'bg-white/15 text-white'
+                                : 'text-white/55 hover:text-white hover:bg-white/[0.06]'
+                            }`}
+                          >
+                            <span>{filterOption}</span>
+                            {count > 0 && (
+                              <span
+                                className={`font-mono tabular-nums text-[10px] ${
+                                  isSelected ? 'text-white/75' : 'text-white/35'
+                                }`}
+                              >
+                                {count}
+                              </span>
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {/* Saved Presets List */}
+                    <div className="mt-2 pt-2 border-t border-white/[0.08] max-h-[220px] overflow-y-auto space-y-1">
                       {presets.length === 0 ? (
                         <p className="px-2 py-3 text-[12px] leading-relaxed text-white/45 text-center">
-                          No saved presets yet. Tune the controls and save your favorite setups.
+                          No saved presets yet. Tune the controls, tag your setup, and save it here.
                         </p>
+                      ) : filteredPresets.length === 0 ? (
+                        <div className="px-2 py-3 text-center space-y-1.5">
+                          <p className="text-[12px] text-white/50">
+                            No presets tagged {activeTagFilter}.
+                          </p>
+                          <button
+                            type="button"
+                            onClick={() => setActiveTagFilter('All')}
+                            className="text-[11px] font-medium text-white/80 hover:text-white underline underline-offset-2 cursor-pointer"
+                          >
+                            Show all presets
+                          </button>
+                        </div>
                       ) : (
-                        presets.map((preset) => {
+                        filteredPresets.map((preset) => {
                           const pal = PALETTES[preset.params.paletteId];
                           const isActive = paramsMatchPreset(params, preset.params);
+                          const isEditingTags = editingPresetId === preset.id;
                           return (
                             <div
                               key={preset.id}
-                              className={`group flex items-center justify-between gap-2 rounded-lg px-2 py-1.5 transition-colors ${
+                              className={`rounded-lg transition-colors ${
                                 isActive
                                   ? 'bg-white/12 text-white'
                                   : 'text-white/80 hover:bg-white/[0.06]'
                               }`}
                             >
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  onApplyPreset(preset);
-                                  setPresetMenuOpen(false);
-                                }}
-                                className="flex-1 min-w-0 flex items-center gap-2.5 text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40 rounded"
-                              >
-                                <span
-                                  className="flex items-center -space-x-1 shrink-0"
-                                  aria-hidden="true"
-                                >
-                                  {pal.swatch.map((hex, idx) => (
-                                    <span
-                                      key={idx}
-                                      className="w-2.5 h-2.5 rounded-full ring-1 ring-[#0d0f14]"
-                                      style={{ backgroundColor: hex }}
-                                    />
-                                  ))}
-                                </span>
-                                <span className="min-w-0 flex flex-col">
-                                  <span className="text-[12px] font-medium text-white truncate">
-                                    {preset.name}
-                                  </span>
-                                  <span className="text-[11px] font-mono tabular-nums text-white/45 truncate">
-                                    #{preset.params.seed} · {preset.params.speed.toFixed(1)}x ·{' '}
-                                    {Math.round(preset.params.density * 100)}%
-                                  </span>
-                                </span>
-                              </button>
-
-                              <div className="flex items-center gap-1 shrink-0">
-                                {isActive && (
-                                  <Check
-                                    className="w-3.5 h-3.5 text-white/85"
-                                    aria-label="Active preset"
-                                  />
-                                )}
+                              <div className="flex items-center justify-between gap-2 px-2 py-1.5">
                                 <button
                                   type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    onDeletePreset(preset.id);
+                                  onClick={() => {
+                                    onApplyPreset(preset);
+                                    setPresetMenuOpen(false);
                                   }}
-                                  aria-label={`Delete preset ${preset.name}`}
-                                  title="Delete preset"
-                                  className="p-1 rounded text-white/40 hover:text-red-400 hover:bg-white/10 transition-colors cursor-pointer"
+                                  className="flex-1 min-w-0 flex items-center gap-2.5 text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40 rounded"
                                 >
-                                  <Trash2 className="w-3.5 h-3.5" />
+                                  <span
+                                    className="flex items-center -space-x-1 shrink-0"
+                                    aria-hidden="true"
+                                  >
+                                    {pal.swatch.map((hex, idx) => (
+                                      <span
+                                        key={idx}
+                                        className="w-2.5 h-2.5 rounded-full ring-1 ring-[#0d0f14]"
+                                        style={{ backgroundColor: hex }}
+                                      />
+                                    ))}
+                                  </span>
+                                  <span className="min-w-0 flex flex-col">
+                                    <span className="text-[12px] font-medium text-white truncate">
+                                      {preset.name}
+                                    </span>
+                                    <span className="text-[11px] text-white/45 truncate">
+                                      {preset.tags.length > 0 && (
+                                        <>
+                                          <span className="text-white/70">
+                                            {preset.tags.join(' · ')}
+                                          </span>
+                                          <span aria-hidden="true"> · </span>
+                                        </>
+                                      )}
+                                      <span className="font-mono tabular-nums">
+                                        #{preset.params.seed} · {preset.params.speed.toFixed(1)}x
+                                      </span>
+                                    </span>
+                                  </span>
                                 </button>
+
+                                <div className="flex items-center gap-0.5 shrink-0">
+                                  {isActive && (
+                                    <Check
+                                      className="w-3.5 h-3.5 text-white/85 mr-0.5"
+                                      aria-label="Active preset"
+                                    />
+                                  )}
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      setEditingPresetId((prev) =>
+                                        prev === preset.id ? null : preset.id
+                                      );
+                                    }}
+                                    aria-expanded={isEditingTags}
+                                    aria-label={`Edit tags for ${preset.name}`}
+                                    title="Edit tags"
+                                    className={`p-1 rounded transition-colors cursor-pointer ${
+                                      isEditingTags
+                                        ? 'text-white bg-white/15'
+                                        : 'text-white/40 hover:text-white hover:bg-white/10'
+                                    }`}
+                                  >
+                                    <Tag className="w-3.5 h-3.5" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      if (editingPresetId === preset.id) {
+                                        setEditingPresetId(null);
+                                      }
+                                      onDeletePreset(preset.id);
+                                    }}
+                                    aria-label={`Delete preset ${preset.name}`}
+                                    title="Delete preset"
+                                    className="p-1 rounded text-white/40 hover:text-red-400 hover:bg-white/10 transition-colors cursor-pointer"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
+                                </div>
                               </div>
+
+                              {isEditingTags && (
+                                <div
+                                  role="group"
+                                  aria-label={`Tags for ${preset.name}`}
+                                  className="px-2 pb-2 pt-1 border-t border-white/[0.06] flex flex-wrap items-center gap-1"
+                                >
+                                  {PRESET_TAGS.map((tag) => {
+                                    const hasTag = preset.tags.includes(tag);
+                                    return (
+                                      <button
+                                        key={tag}
+                                        type="button"
+                                        aria-pressed={hasTag}
+                                        onClick={() => toggleExistingPresetTag(preset, tag)}
+                                        className={`h-6 px-2 rounded-md border text-[11px] font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                                          hasTag
+                                            ? 'border-white/30 bg-white/16 text-white'
+                                            : 'border-white/10 bg-[#08090c] text-white/50 hover:text-white hover:border-white/20'
+                                        }`}
+                                      >
+                                        {tag}
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+                              )}
                             </div>
                           );
                         })

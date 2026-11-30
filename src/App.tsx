@@ -9,6 +9,7 @@ import { PALETTES } from './lib/prng';
 import {
   loadUserPresets,
   saveUserPresets,
+  type PresetTag,
   type UserPreset,
 } from './lib/presets';
 
@@ -54,12 +55,13 @@ export default function App() {
   }, []);
 
   const handleSavePreset = useCallback(
-    (rawName: string) => {
+    (rawName: string, tags: PresetTag[]) => {
       const paletteLabel = PALETTES[params.paletteId].label.replace(/^Arbor\s+/, '');
       const name = rawName.trim() || `${paletteLabel} #${params.seed}`;
       const nextPreset: UserPreset = {
         id: `preset-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
         name,
+        tags,
         params: { ...params, paused: false },
         createdAt: Date.now(),
       };
@@ -77,6 +79,16 @@ export default function App() {
       ...preset.params,
       paused: prev.paused,
     }));
+  }, []);
+
+  const handleUpdatePresetTags = useCallback((id: string, tags: PresetTag[]) => {
+    setPresets((prev) => {
+      const updated = prev.map((item) =>
+        item.id === id ? { ...item, tags } : item
+      );
+      saveUserPresets(updated);
+      return updated;
+    });
   }, []);
 
   const handleDeletePreset = useCallback((id: string) => {
@@ -102,6 +114,7 @@ export default function App() {
         presets={presets}
         onSavePreset={handleSavePreset}
         onApplyPreset={handleApplyPreset}
+        onUpdatePresetTags={handleUpdatePresetTags}
         onDeletePreset={handleDeletePreset}
         open={dockOpen}
         onToggleOpen={() => setDockOpen((v) => !v)}

@@ -1,0 +1,6 @@
+{
+  "name": "Arbor Generative Footer",
+  "description": "Interactive WebGL and GLSL shader recreation of the Arbor luminous point-cloud tree and orbital light-trail footer.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

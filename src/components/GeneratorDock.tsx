@@ -224,7 +224,7 @@ export function GeneratorDock({
                 <div
                   role="listbox"
                   aria-label="Arbor color themes"
-                  className="absolute bottom-full left-0 mb-2 w-[212px] rounded-lg border border-white/15 bg-[#0a0b0e] p-1 shadow-2xl z-40"
+                  className="absolute bottom-full left-0 mb-2 w-[220px] max-h-[280px] overflow-y-auto rounded-lg border border-white/15 bg-[#0a0b0e] p-1 shadow-2xl z-40"
                 >
                   {PALETTE_LIST.map((p) => {
                     const selected = params.paletteId === p.id;

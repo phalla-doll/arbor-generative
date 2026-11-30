@@ -318,10 +318,15 @@ export function createPointCloudTree(
   const warmB = new THREE.Color(...palette.warmCoreB);
   const warmHi = new THREE.Color(...palette.warmHighlight);
   const coolA = new THREE.Color(...palette.treeCoolAccent);
-  const coolDeep = new THREE.Color(0.22, 0.34, 0.6);
-  const coolDim = new THREE.Color(0.14, 0.2, 0.32);
-  const pureWhite = new THREE.Color(0.97, 0.99, 1.0);
-  const tealJewel = new THREE.Color(0.22, 0.88, 0.94);
+  const coolDeep = new THREE.Color(...palette.outerBandA)
+    .lerp(new THREE.Color(...palette.outerBandB), 0.28)
+    .multiplyScalar(0.62);
+  const coolDim = new THREE.Color(...palette.dotFar).multiplyScalar(0.58);
+  const pureWhite = new THREE.Color(...palette.outerHighlight);
+  const tealJewel = new THREE.Color(...palette.innerGlow).lerp(
+    new THREE.Color(...palette.treeCoolAccent),
+    0.45
+  );
   const tmpColor = new THREE.Color();
 
   let cursor = 0;

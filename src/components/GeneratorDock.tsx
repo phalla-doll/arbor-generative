@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import {
+  Bookmark,
   Check,
   ChevronDown,
   ChevronLeft,
@@ -9,11 +10,14 @@ import {
   Move3d,
   Pause,
   Play,
+  Plus,
   RotateCcw,
   Shuffle,
   SlidersHorizontal,
+  Trash2,
 } from 'lucide-react';
 import { PALETTES, type PaletteId } from '../lib/prng';
+import { paramsMatchPreset, type UserPreset } from '../lib/presets';
 import type { GeneratorParams } from './ArborVortexCanvas';
 
 interface GeneratorDockProps {
@@ -21,6 +25,10 @@ interface GeneratorDockProps {
   onChange: (patch: Partial<GeneratorParams>) => void;
   onReset: () => void;
   onExportPng: () => void;
+  presets: UserPreset[];
+  onSavePreset: (name: string) => void;
+  onApplyPreset: (preset: UserPreset) => void;
+  onDeletePreset: (id: string) => void;
   open: boolean;
   onToggleOpen: () => void;
 }
@@ -32,18 +40,29 @@ export function GeneratorDock({
   onChange,
   onReset,
   onExportPng,
+  presets,
+  onSavePreset,
+  onApplyPreset,
+  onDeletePreset,
   open,
   onToggleOpen,
 }: GeneratorDockProps) {
   const [themeMenuOpen, setThemeMenuOpen] = useState(false);
-  const themeDropdownRef = useRef<HTMLDivElement | null>(null);
-  const activePalette = PALETTES[params.paletteId];
+  const [presetMenuOpen, setPresetMenuOpen] = useState(false);
+  const [presetName, setPresetName] = useState('');
 
-  // Keyboard shortcuts: H toggles dock, Space toggles play/pause, Escape closes dropdown
+  const themeDropdownRef = useRef<HTMLDivElement | null>(null);
+  const presetDropdownRef = useRef<HTMLDivElement | null>(null);
+
+  const activePalette = PALETTES[params.paletteId];
+  const matchedPreset = presets.find((p) => paramsMatchPreset(params, p.params));
+
+  // Keyboard shortcuts: H toggles dock, Space toggles play/pause, Escape closes popovers
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && themeMenuOpen) {
+      if (e.key === 'Escape' && (themeMenuOpen || presetMenuOpen)) {
         setThemeMenuOpen(false);
+        setPresetMenuOpen(false);
         return;
       }
       if (
@@ -62,36 +81,53 @@ export function GeneratorDock({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [onToggleOpen, onChange, params.paused, themeMenuOpen]);
+  }, [onToggleOpen, onChange, params.paused, themeMenuOpen, presetMenuOpen]);
 
-  // Close theme dropdown when clicking outside or collapsing dock
+  // Close popovers when dock collapses
   useEffect(() => {
     if (!open) {
       setThemeMenuOpen(false);
+      setPresetMenuOpen(false);
     }
   }, [open]);
 
+  // Close popovers when clicking outside
   useEffect(() => {
-    if (!themeMenuOpen) return;
+    if (!themeMenuOpen && !presetMenuOpen) return;
     const onPointerDown = (e: PointerEvent) => {
+      const target = e.target as Node;
       if (
+        themeMenuOpen &&
         themeDropdownRef.current &&
-        !themeDropdownRef.current.contains(e.target as Node)
+        !themeDropdownRef.current.contains(target)
       ) {
         setThemeMenuOpen(false);
+      }
+      if (
+        presetMenuOpen &&
+        presetDropdownRef.current &&
+        !presetDropdownRef.current.contains(target)
+      ) {
+        setPresetMenuOpen(false);
       }
     };
     window.addEventListener('pointerdown', onPointerDown);
     return () => window.removeEventListener('pointerdown', onPointerDown);
-  }, [themeMenuOpen]);
+  }, [themeMenuOpen, presetMenuOpen]);
 
   const randomizeSeed = () => {
     const nextSeed = Math.floor(1000 + Math.random() * 8999);
     onChange({ seed: nextSeed });
   };
 
+  const handleSaveSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    onSavePreset(presetName);
+    setPresetName('');
+  };
+
   return (
-    <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-30 flex flex-col items-center w-[min(980px,calc(100vw-24px))] pointer-events-none">
+    <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-30 flex flex-col items-center w-[min(1080px,calc(100vw-24px))] pointer-events-none">
       {/* Collapse / expand handle (solid dark surface — zero backdrop-filter over WebGL) */}
       <button
         type="button"
@@ -159,8 +195,11 @@ export function GeneratorDock({
                 aria-haspopup="listbox"
                 aria-expanded={themeMenuOpen}
                 aria-label="Select Arbor color theme"
-                onClick={() => setThemeMenuOpen((prev) => !prev)}
-                className="inline-flex items-center justify-between gap-2.5 min-w-[168px] px-3 py-1.5 rounded-lg border border-white/12 bg-black/85 text-[12px] font-medium text-white hover:border-white/25 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40 whitespace-nowrap shrink-0 cursor-pointer"
+                onClick={() => {
+                  setPresetMenuOpen(false);
+                  setThemeMenuOpen((prev) => !prev);
+                }}
+                className="inline-flex items-center justify-between gap-2 min-w-[162px] px-2.5 py-1.5 rounded-lg border border-white/12 bg-black/85 text-[12px] font-medium text-white hover:border-white/25 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40 whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <span className="inline-flex items-center gap-2 truncate">
                   <span className="flex items-center -space-x-1 shrink-0" aria-hidden="true">
@@ -221,6 +260,144 @@ export function GeneratorDock({
                       </button>
                     );
                   })}
+                </div>
+              )}
+            </div>
+
+            {/* Custom User Presets Popover */}
+            <div ref={presetDropdownRef} className="relative flex items-center">
+              <button
+                type="button"
+                aria-haspopup="dialog"
+                aria-expanded={presetMenuOpen}
+                aria-label="Manage custom presets"
+                onClick={() => {
+                  setThemeMenuOpen(false);
+                  setPresetMenuOpen((prev) => !prev);
+                }}
+                className={`inline-flex items-center gap-2 max-w-[172px] px-2.5 py-1.5 rounded-lg border text-[12px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40 whitespace-nowrap shrink-0 cursor-pointer ${
+                  matchedPreset || presetMenuOpen
+                    ? 'border-white/25 bg-white/10 text-white'
+                    : 'border-white/12 bg-black/85 text-white/80 hover:text-white hover:border-white/25'
+                }`}
+              >
+                <Bookmark className="w-3.5 h-3.5 text-white/65 shrink-0" />
+                <span className="truncate">
+                  {matchedPreset ? matchedPreset.name : 'Presets'}
+                </span>
+                {presets.length > 0 && !matchedPreset && (
+                  <span className="text-[11px] font-mono tabular-nums text-white/45 shrink-0">
+                    {presets.length}
+                  </span>
+                )}
+                <ChevronUp
+                  className={`w-3.5 h-3.5 text-white/55 transition-transform duration-150 shrink-0 ${
+                    presetMenuOpen ? 'rotate-180' : ''
+                  }`}
+                />
+              </button>
+
+              {presetMenuOpen && (
+                <div
+                  role="dialog"
+                  aria-label="Custom presets"
+                  className="absolute bottom-full left-0 mb-2 w-[284px] rounded-lg border border-white/15 bg-[#0a0b0e] p-2.5 shadow-2xl z-40"
+                >
+                  {/* Save current GeneratorParams form */}
+                  <form onSubmit={handleSaveSubmit} className="flex items-center gap-1.5">
+                    <input
+                      type="text"
+                      value={presetName}
+                      onChange={(e) => setPresetName(e.target.value)}
+                      maxLength={32}
+                      placeholder="Save current preset..."
+                      aria-label="Preset name"
+                      className="flex-1 min-w-0 rounded-md border border-white/12 bg-black px-2.5 py-1.5 text-[12px] text-white placeholder:text-white/35 focus:outline-none focus:border-white/35"
+                    />
+                    <button
+                      type="submit"
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md bg-white text-black text-[12px] font-medium hover:bg-white/90 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>Save</span>
+                    </button>
+                  </form>
+
+                  {/* Saved presets list */}
+                  <div className="mt-2.5 pt-2 border-t border-white/10 max-h-[220px] overflow-y-auto space-y-1">
+                    {presets.length === 0 ? (
+                      <p className="px-2 py-3 text-[12px] leading-relaxed text-white/45 text-center">
+                        No saved presets yet. Tune the controls and save your favorite setups.
+                      </p>
+                    ) : (
+                      presets.map((preset) => {
+                        const pal = PALETTES[preset.params.paletteId];
+                        const isActive = paramsMatchPreset(params, preset.params);
+                        return (
+                          <div
+                            key={preset.id}
+                            className={`group flex items-center justify-between gap-2 rounded-md px-2 py-1.5 transition-colors ${
+                              isActive
+                                ? 'bg-white/12 text-white'
+                                : 'text-white/80 hover:bg-white/[0.06]'
+                            }`}
+                          >
+                            <button
+                              type="button"
+                              onClick={() => {
+                                onApplyPreset(preset);
+                                setPresetMenuOpen(false);
+                              }}
+                              className="flex-1 min-w-0 flex items-center gap-2.5 text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40 rounded"
+                            >
+                              <span
+                                className="flex items-center -space-x-1 shrink-0"
+                                aria-hidden="true"
+                              >
+                                {pal.swatch.map((hex, idx) => (
+                                  <span
+                                    key={idx}
+                                    className="w-2.5 h-2.5 rounded-full ring-1 ring-[#0a0b0e]"
+                                    style={{ backgroundColor: hex }}
+                                  />
+                                ))}
+                              </span>
+                              <span className="min-w-0 flex flex-col">
+                                <span className="text-[12px] font-medium text-white truncate">
+                                  {preset.name}
+                                </span>
+                                <span className="text-[11px] font-mono tabular-nums text-white/45 truncate">
+                                  #{preset.params.seed} · {preset.params.speed.toFixed(1)}x ·{' '}
+                                  {Math.round(preset.params.density * 100)}%
+                                </span>
+                              </span>
+                            </button>
+
+                            <div className="flex items-center gap-1 shrink-0">
+                              {isActive && (
+                                <Check
+                                  className="w-3.5 h-3.5 text-white/85"
+                                  aria-label="Active preset"
+                                />
+                              )}
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  onDeletePreset(preset.id);
+                                }}
+                                aria-label={`Delete preset ${preset.name}`}
+                                title="Delete preset"
+                                className="p-1 rounded text-white/40 hover:text-red-400 hover:bg-white/10 transition-colors cursor-pointer"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })
+                    )}
+                  </div>
                 </div>
               )}
             </div>

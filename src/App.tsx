@@ -5,6 +5,12 @@ import {
   type GeneratorParams,
 } from './components/ArborVortexCanvas';
 import { GeneratorDock } from './components/GeneratorDock';
+import { PALETTES } from './lib/prng';
+import {
+  loadUserPresets,
+  saveUserPresets,
+  type UserPreset,
+} from './lib/presets';
 
 const DEFAULT_PARAMS: GeneratorParams = {
   seed: 2026,
@@ -20,6 +26,7 @@ export default function App() {
   const canvasRef = useRef<ArborCanvasHandle | null>(null);
   const [dockOpen, setDockOpen] = useState(false);
   const [params, setParams] = useState<GeneratorParams>(DEFAULT_PARAMS);
+  const [presets, setPresets] = useState<UserPreset[]>(() => loadUserPresets());
 
   // Respect prefers-reduced-motion on mount
   useEffect(() => {
@@ -38,6 +45,40 @@ export default function App() {
     setParams(DEFAULT_PARAMS);
   }, []);
 
+  const handleSavePreset = useCallback(
+    (rawName: string) => {
+      const paletteLabel = PALETTES[params.paletteId].label.replace(/^Arbor\s+/, '');
+      const name = rawName.trim() || `${paletteLabel} #${params.seed}`;
+      const nextPreset: UserPreset = {
+        id: `preset-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        name,
+        params: { ...params, paused: false },
+        createdAt: Date.now(),
+      };
+      setPresets((prev) => {
+        const updated = [nextPreset, ...prev];
+        saveUserPresets(updated);
+        return updated;
+      });
+    },
+    [params]
+  );
+
+  const handleApplyPreset = useCallback((preset: UserPreset) => {
+    setParams((prev) => ({
+      ...preset.params,
+      paused: prev.paused,
+    }));
+  }, []);
+
+  const handleDeletePreset = useCallback((id: string) => {
+    setPresets((prev) => {
+      const updated = prev.filter((item) => item.id !== id);
+      saveUserPresets(updated);
+      return updated;
+    });
+  }, []);
+
   const handleExportPng = useCallback(() => {
     canvasRef.current?.exportPng();
   }, []);
@@ -50,6 +91,10 @@ export default function App() {
         onChange={handlePatch}
         onReset={handleReset}
         onExportPng={handleExportPng}
+        presets={presets}
+        onSavePreset={handleSavePreset}
+        onApplyPreset={handleApplyPreset}
+        onDeletePreset={handleDeletePreset}
         open={dockOpen}
         onToggleOpen={() => setDockOpen((v) => !v)}
       />

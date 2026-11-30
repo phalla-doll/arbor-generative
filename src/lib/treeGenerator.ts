@@ -24,6 +24,7 @@ const TREE_VERTEX_SHADER = /* glsl */ `
   uniform float uMotionBlur;
   uniform float uRotationSpeed;
   uniform float uRotationAngle;
+  uniform float uPointSize;
 
   attribute float aSize;
   attribute float aPhase;
@@ -97,12 +98,15 @@ const TREE_VERTEX_SHADER = /* glsl */ `
     // Upper outer crown softly dims into atmospheric starlight
     float canopyFade = mix(1.0, 0.68, smoothstep(0.48, 1.0, aHeightNorm));
 
+    float sizeScale = uPointSize / 3.5;
+    float alphaComp = mix(1.0, 0.72, clamp((uPointSize - 3.5) / 6.5, 0.0, 1.0));
+
     vColor = aColor * (0.86 + 0.34 * uGlowIntensity) * twinkle;
-    vAlpha = canopyFade * (0.7 + 0.3 * twinkle);
+    vAlpha = canopyFade * (0.7 + 0.3 * twinkle) * alphaComp;
 
     float dist = max(1.0, -mvPosition.z);
-    float basePointSize = clamp((aSize * uPixelRatio * 560.0) / dist, 1.1, 16.0);
-    gl_PointSize = clamp(basePointSize * (1.0 + vBlurStrength * 1.9), 1.1, 28.0);
+    float basePointSize = clamp((aSize * sizeScale * uPixelRatio * 560.0) / dist, 0.85, 42.0);
+    gl_PointSize = clamp(basePointSize * (1.0 + vBlurStrength * 1.9), 0.85, 64.0);
   }
 `;
 
@@ -538,6 +542,7 @@ export function createPointCloudTree(
       uMotionBlur: { value: 0.35 },
       uRotationSpeed: { value: 0.15 },
       uRotationAngle: { value: 0 },
+      uPointSize: { value: 3.5 },
     },
     vertexShader: TREE_VERTEX_SHADER,
     fragmentShader: TREE_FRAGMENT_SHADER,

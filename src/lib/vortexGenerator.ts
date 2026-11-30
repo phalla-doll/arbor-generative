@@ -8,6 +8,7 @@ export interface VortexSystem {
     speed: number;
     glow: number;
     motionBlur: number;
+    pointSize: number;
     pixelRatio: number;
     palette: PaletteConfig;
   }) => void;
@@ -202,6 +203,7 @@ const DOTS_VERTEX_SHADER = /* glsl */ `
   uniform float uPixelRatio;
   uniform float uGlow;
   uniform float uMotionBlur;
+  uniform float uPointSize;
   uniform vec3 uDotNear;
   uniform vec3 uDotFar;
   uniform vec3 uWarmAccent;
@@ -260,13 +262,16 @@ const DOTS_VERTEX_SHADER = /* glsl */ `
     // Smooth atmospheric fade into pure black at far horizon and extreme edges
     float edgeFade = (1.0 - smoothstep(25.5, 33.5, aRadius)) * smoothstep(13.2, 15.2, aRadius);
 
+    float sizeScale = uPointSize / 3.5;
+    float alphaComp = mix(1.0, 0.76, clamp((uPointSize - 3.5) / 6.5, 0.0, 1.0));
+
     vColor = baseCol * (0.86 + 0.3 * uGlow) * wave;
-    vAlpha = edgeFade * (0.52 + 0.48 * wave);
+    vAlpha = edgeFade * (0.52 + 0.48 * wave) * alphaComp;
 
     float dist = max(1.0, -mvPosition.z);
-    float basePointSize = clamp((aSize * uPixelRatio * 480.0) / dist, 1.1, 6.2);
+    float basePointSize = clamp((aSize * sizeScale * uPixelRatio * 480.0) / dist, 0.85, 18.0);
     // Expand sprite quad proportionally to hold the directional trailing streak cleanly
-    gl_PointSize = clamp(basePointSize * (1.0 + vBlurStrength * 3.4), 1.1, 26.0);
+    gl_PointSize = clamp(basePointSize * (1.0 + vBlurStrength * 3.4), 0.85, 48.0);
   }
 `;
 
@@ -321,6 +326,7 @@ const SPARKS_VERTEX_SHADER = /* glsl */ `
   uniform float uPixelRatio;
   uniform float uGlow;
   uniform float uMotionBlur;
+  uniform float uPointSize;
 
   attribute float aRadius;
   attribute float aAngle;
@@ -366,13 +372,14 @@ const SPARKS_VERTEX_SHADER = /* glsl */ `
     vec4 mvPosition = modelViewMatrix * vec4(pos, 1.0);
     gl_Position = clipPos;
 
+    float sizeScale = uPointSize / 3.5;
     float twinkle = 0.55 + 0.45 * sin(uTime * (2.0 + aPhase * 3.0) + aPhase * 24.0);
     vColor = aColor * (0.85 + 0.35 * uGlow) * twinkle;
     vAlpha = fadeY * twinkle * 0.62;
 
     float dist = max(1.0, -mvPosition.z);
-    float baseSize = clamp((aSize * uPixelRatio * 440.0) / dist, 1.0, 7.5);
-    gl_PointSize = clamp(baseSize * (1.0 + vBlurStrength * 3.2), 1.0, 28.0);
+    float baseSize = clamp((aSize * sizeScale * uPixelRatio * 440.0) / dist, 0.85, 22.0);
+    gl_PointSize = clamp(baseSize * (1.0 + vBlurStrength * 3.2), 0.85, 52.0);
   }
 `;
 
@@ -533,6 +540,7 @@ export function createVortexSystem(
       uPixelRatio: { value: Math.min(window.devicePixelRatio || 1, 2) },
       uGlow: { value: 1.0 },
       uMotionBlur: { value: 0.35 },
+      uPointSize: { value: 3.5 },
       uDotNear: { value: new THREE.Vector3(...palette.dotNear) },
       uDotFar: { value: new THREE.Vector3(...palette.dotFar) },
       uWarmAccent: { value: new THREE.Vector3(...palette.warmCoreA) },
@@ -598,6 +606,7 @@ export function createVortexSystem(
       uPixelRatio: { value: Math.min(window.devicePixelRatio || 1, 2) },
       uGlow: { value: 1.0 },
       uMotionBlur: { value: 0.35 },
+      uPointSize: { value: 3.5 },
     },
     vertexShader: SPARKS_VERTEX_SHADER,
     fragmentShader: SPARKS_FRAGMENT_SHADER,
@@ -638,6 +647,7 @@ export function createVortexSystem(
     speed,
     glow,
     motionBlur,
+    pointSize,
     pixelRatio,
     palette: activePalette,
   }: {
@@ -645,6 +655,7 @@ export function createVortexSystem(
     speed: number;
     glow: number;
     motionBlur: number;
+    pointSize: number;
     pixelRatio: number;
     palette: PaletteConfig;
   }) => {
@@ -665,6 +676,7 @@ export function createVortexSystem(
     dotMat.uniforms.uPixelRatio.value = pixelRatio;
     dotMat.uniforms.uGlow.value = glow;
     dotMat.uniforms.uMotionBlur.value = motionBlur;
+    dotMat.uniforms.uPointSize.value = pointSize;
     dotMat.uniforms.uDotNear.value.set(...activePalette.dotNear);
     dotMat.uniforms.uDotFar.value.set(...activePalette.dotFar);
     dotMat.uniforms.uWarmAccent.value.set(...activePalette.warmCoreA);
@@ -674,6 +686,7 @@ export function createVortexSystem(
     sparkMat.uniforms.uPixelRatio.value = pixelRatio;
     sparkMat.uniforms.uGlow.value = glow;
     sparkMat.uniforms.uMotionBlur.value = motionBlur;
+    sparkMat.uniforms.uPointSize.value = pointSize;
 
     glowMat.uniforms.uColorInner.value.set(...activePalette.innerGlow);
     glowMat.uniforms.uColorOuter.value.set(...activePalette.warmCoreA);

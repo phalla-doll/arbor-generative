@@ -20,6 +20,7 @@ const DEFAULT_PARAMS: GeneratorParams = {
   density: 1.0,
   motionBlur: 0.35,
   rotationSpeed: 0.15,
+  pointSize: 3.5,
   paused: false,
   parallax: true,
 };

@@ -12,6 +12,7 @@ export interface GeneratorParams {
   density: number;
   motionBlur: number;
   rotationSpeed: number;
+  pointSize: number;
   paused: boolean;
   parallax: boolean;
 }
@@ -257,6 +258,7 @@ export const ArborVortexCanvas = forwardRef<ArborCanvasHandle, ArborVortexCanvas
             speed: cur.speed,
             glow: cur.glow,
             motionBlur: cur.motionBlur,
+            pointSize: cur.pointSize,
             pixelRatio: currentPixelRatio,
             palette: activePalette,
           });
@@ -270,6 +272,7 @@ export const ArborVortexCanvas = forwardRef<ArborCanvasHandle, ArborVortexCanvas
           treeRef.current.material.uniforms.uMotionBlur.value = cur.motionBlur;
           treeRef.current.material.uniforms.uRotationSpeed.value = cur.rotationSpeed;
           treeRef.current.material.uniforms.uRotationAngle.value = treeRotationAngle;
+          treeRef.current.material.uniforms.uPointSize.value = cur.pointSize;
         }
 
         renderer.render(scene, camera);

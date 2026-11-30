@@ -200,6 +200,17 @@ export function GeneratorDock({
       bipolar: true,
       onUpdate: (v: number) => onChange({ rotationSpeed: v }),
     },
+    {
+      id: 'pointSize',
+      label: 'Point Size',
+      value: params.pointSize,
+      min: 1,
+      max: 10,
+      step: 0.5,
+      display: params.pointSize.toFixed(1),
+      bipolar: false,
+      onUpdate: (v: number) => onChange({ pointSize: v }),
+    },
   ];
 
   return (
@@ -541,8 +552,8 @@ export function GeneratorDock({
             </div>
           </div>
 
-          {/* Row 2: Balanced 5-Column Precision Parameter Sliders */}
-          <div className="pt-3.5 grid grid-cols-2 sm:grid-cols-5 gap-x-5 gap-y-3">
+          {/* Row 2: Balanced 6-Column Precision Parameter Sliders */}
+          <div className="pt-3.5 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-x-5 gap-y-3">
             {sliderItems.map((item) => (
               <label key={item.id} className="flex flex-col gap-2 cursor-pointer">
                 <span className="flex items-center justify-between gap-2 text-[11px] leading-none">

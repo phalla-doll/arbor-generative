@@ -41,6 +41,10 @@ function sanitizeParams(raw: unknown): GeneratorParams | null {
       typeof obj.rotationSpeed === 'number'
         ? Math.min(2, Math.max(-2, obj.rotationSpeed))
         : 0.15,
+    pointSize:
+      typeof obj.pointSize === 'number'
+        ? Math.min(10, Math.max(1, obj.pointSize))
+        : 3.5,
     paused: Boolean(obj.paused),
     parallax: typeof obj.parallax === 'boolean' ? obj.parallax : true,
   };
@@ -97,6 +101,7 @@ export function paramsMatchPreset(a: GeneratorParams, b: GeneratorParams): boole
     Math.abs(a.density - b.density) < 0.001 &&
     Math.abs(a.motionBlur - b.motionBlur) < 0.001 &&
     Math.abs(a.rotationSpeed - b.rotationSpeed) < 0.001 &&
+    Math.abs(a.pointSize - b.pointSize) < 0.001 &&
     a.parallax === b.parallax
   );
 }

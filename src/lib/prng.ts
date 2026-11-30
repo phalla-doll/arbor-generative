@@ -138,6 +138,3 @@ export const PALETTES: Record<PaletteId, PaletteConfig> = {
     swatch: ['#1ac275', '#8ef5c4', '#4caeff'],
   },
 };
-
-export const OBSERVER_ANGLE = 2.06; // Front-left (~7:30 o'clock from viewer)
-export const OBSERVER_RADIUS = 15.15;

@@ -1,10 +1,5 @@
 import * as THREE from 'three';
-import {
-  createRng,
-  OBSERVER_ANGLE,
-  OBSERVER_RADIUS,
-  type PaletteConfig,
-} from './prng';
+import { createRng, type PaletteConfig } from './prng';
 
 export interface VortexSystem {
   group: THREE.Group;
@@ -45,9 +40,6 @@ const DISK_FRAGMENT_SHADER = /* glsl */ `
   uniform vec3 uOuterHighlight;
 
   varying vec3 vWorldPos;
-
-  const float OBSERVER_ANGLE = ${OBSERVER_ANGLE.toFixed(4)};
-  const float OBSERVER_RADIUS = ${OBSERVER_RADIUS.toFixed(4)};
 
   float hash11(float p) {
     p = fract(p * 0.1031);
@@ -193,13 +185,6 @@ const DISK_FRAGMENT_SHADER = /* glsl */ `
     float outerHalo = smoothstep(13.5, 16.2, r) * (1.0 - smoothstep(16.5, 20.2, r));
     col += uOuterBandA * outerHalo * 0.14;
 
-    // 6. Crisp radial shadow cast by the lone observer outward from OBSERVER_RADIUS
-    float dAngle = atan(sin(angle - OBSERVER_ANGLE), cos(angle - OBSERVER_ANGLE));
-    float halfWidth = mix(0.0085, 0.02, smoothstep(OBSERVER_RADIUS, 20.5, r));
-    float radialShadowMask = smoothstep(OBSERVER_RADIUS - 0.12, OBSERVER_RADIUS + 0.22, r)
-                           * (1.0 - smoothstep(halfWidth * 0.3, halfWidth, abs(dAngle)));
-    col *= (1.0 - radialShadowMask * 0.96);
-
     col *= (0.86 + 0.28 * uGlow);
     float outerClip = 1.0 - smoothstep(17.5, 20.4, r);
     float alpha = clamp(max(col.r, max(col.g, col.b)) * 1.15, 0.0, 1.0) * outerClip;
@@ -224,9 +209,6 @@ const DOTS_VERTEX_SHADER = /* glsl */ `
 
   varying vec3 vColor;
   varying float vAlpha;
-
-  const float OBSERVER_ANGLE = ${OBSERVER_ANGLE.toFixed(4)};
-  const float OBSERVER_RADIUS = ${OBSERVER_RADIUS.toFixed(4)};
 
   void main() {
     // Slow Keplerian orbital drift
@@ -253,17 +235,11 @@ const DOTS_VERTEX_SHADER = /* glsl */ `
     // Subtle undulating luminance wave along concentric tracks
     float wave = 0.74 + 0.26 * sin(theta * 6.0 + aRadius * 1.1 - uTime * 0.6);
 
-    // Lone observer's long razor-sharp dark shadow slicing diagonally to the bottom-left foreground!
-    float dAngle = atan(sin(theta - OBSERVER_ANGLE), cos(theta - OBSERVER_ANGLE));
-    float halfWidth = mix(0.0085, 0.028, smoothstep(OBSERVER_RADIUS, 31.0, aRadius));
-    float inShadow = smoothstep(OBSERVER_RADIUS - 0.1, OBSERVER_RADIUS + 0.22, aRadius)
-                   * (1.0 - smoothstep(halfWidth * 0.3, halfWidth, abs(dAngle)));
-
     // Smooth atmospheric fade into pure black at far horizon and extreme edges
     float edgeFade = (1.0 - smoothstep(25.5, 33.5, aRadius)) * smoothstep(13.2, 15.2, aRadius);
 
-    vColor = baseCol * (0.86 + 0.3 * uGlow) * wave * (1.0 - inShadow * 0.97);
-    vAlpha = edgeFade * (0.52 + 0.48 * wave) * (1.0 - inShadow * 0.95);
+    vColor = baseCol * (0.86 + 0.3 * uGlow) * wave;
+    vAlpha = edgeFade * (0.52 + 0.48 * wave);
 
     float dist = max(1.0, -mvPosition.z);
     gl_PointSize = clamp((aSize * uPixelRatio * 480.0) / dist, 1.1, 6.2);
@@ -555,42 +531,6 @@ export function createVortexSystem(
   glowMesh.renderOrder = 0;
   group.add(glowMesh);
   disposables.push(glowGeo, glowMat);
-
-  // 5. The Lone Observer Silhouette (composite 6-part miniature human figure on the outer luminous rim)
-  const observerGroup = new THREE.Group();
-  const silhouetteMat = new THREE.MeshBasicMaterial({ color: 0x050608 });
-  disposables.push(silhouetteMat);
-
-  const legGeo = new THREE.CylinderGeometry(0.025, 0.022, 0.27, 6);
-  const torsoGeo = new THREE.CylinderGeometry(0.052, 0.038, 0.25, 8);
-  const cloakGeo = new THREE.ConeGeometry(0.068, 0.34, 8, 1, true);
-  const headGeo = new THREE.SphereGeometry(0.042, 8, 8);
-  const staffGeo = new THREE.CylinderGeometry(0.008, 0.008, 0.62, 5);
-  disposables.push(legGeo, torsoGeo, cloakGeo, headGeo, staffGeo);
-
-  const leftLeg = new THREE.Mesh(legGeo, silhouetteMat);
-  leftLeg.position.set(-0.026, 0.135, 0);
-  const rightLeg = new THREE.Mesh(legGeo, silhouetteMat);
-  rightLeg.position.set(0.026, 0.135, 0);
-  const torso = new THREE.Mesh(torsoGeo, silhouetteMat);
-  torso.position.set(0, 0.36, 0);
-  const cloak = new THREE.Mesh(cloakGeo, silhouetteMat);
-  cloak.position.set(0, 0.26, 0);
-  const head = new THREE.Mesh(headGeo, silhouetteMat);
-  head.position.set(0, 0.535, 0);
-  const staff = new THREE.Mesh(staffGeo, silhouetteMat);
-  staff.position.set(0.085, 0.31, 0.02);
-  staff.rotation.z = -0.06;
-
-  observerGroup.add(leftLeg, rightLeg, torso, cloak, head, staff);
-  observerGroup.position.set(
-    Math.cos(OBSERVER_ANGLE) * OBSERVER_RADIUS,
-    0.02,
-    Math.sin(OBSERVER_ANGLE) * OBSERVER_RADIUS
-  );
-  observerGroup.lookAt(0, 0.3, 0);
-  observerGroup.renderOrder = 6;
-  group.add(observerGroup);
 
   const updateUniforms = ({
     time,

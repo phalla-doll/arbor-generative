@@ -32,7 +32,12 @@ export function createRng(seed: number): Rng {
   return { next, range, int, gaussian };
 }
 
-export type PaletteId = 'arbor-solar' | 'deep-biolume' | 'amber-monograph';
+export type PaletteId =
+  | 'arbor-solar'
+  | 'deep-sea'
+  | 'nebula'
+  | 'amber-monograph'
+  | 'aurora-frost';
 
 export interface PaletteConfig {
   id: PaletteId;
@@ -68,25 +73,41 @@ export const PALETTES: Record<PaletteId, PaletteConfig> = {
     treeCoolAccent: [0.48, 0.78, 1.0],
     swatch: ['#ff3b14', '#ffe19c', '#5cb6ff'],
   },
-  'deep-biolume': {
-    id: 'deep-biolume',
-    label: 'Deep Biolume',
-    innerGlow: [0.35, 0.95, 0.86],
-    warmCoreA: [0.04, 0.68, 0.78],
-    warmCoreB: [0.18, 0.94, 0.74],
-    warmHighlight: [0.85, 1.0, 0.96],
-    outerBandA: [0.14, 0.32, 0.92],
-    outerBandB: [0.42, 0.72, 1.0],
-    outerHighlight: [0.94, 0.98, 1.0],
-    dotNear: [0.5, 0.94, 0.9],
-    dotFar: [0.12, 0.28, 0.74],
-    treeWarmAccent: [0.22, 0.92, 0.76],
-    treeCoolAccent: [0.45, 0.68, 1.0],
-    swatch: ['#14d9b5', '#7beeff', '#2b5cff'],
+  'deep-sea': {
+    id: 'deep-sea',
+    label: 'Arbor Deep Sea',
+    innerGlow: [0.35, 0.95, 0.88],
+    warmCoreA: [0.02, 0.64, 0.76],
+    warmCoreB: [0.16, 0.92, 0.78],
+    warmHighlight: [0.84, 1.0, 0.97],
+    outerBandA: [0.07, 0.28, 0.86],
+    outerBandB: [0.32, 0.72, 1.0],
+    outerHighlight: [0.92, 0.98, 1.0],
+    dotNear: [0.46, 0.92, 0.94],
+    dotFar: [0.08, 0.24, 0.68],
+    treeWarmAccent: [0.18, 0.92, 0.8],
+    treeCoolAccent: [0.38, 0.68, 1.0],
+    swatch: ['#09b8c7', '#6bf0dc', '#1c56e8'],
+  },
+  nebula: {
+    id: 'nebula',
+    label: 'Arbor Nebula',
+    innerGlow: [0.68, 0.56, 1.0],
+    warmCoreA: [0.92, 0.14, 0.48],
+    warmCoreB: [1.0, 0.42, 0.62],
+    warmHighlight: [1.0, 0.86, 0.94],
+    outerBandA: [0.34, 0.22, 0.94],
+    outerBandB: [0.58, 0.68, 1.0],
+    outerHighlight: [0.96, 0.96, 1.0],
+    dotNear: [0.76, 0.68, 1.0],
+    dotFar: [0.24, 0.16, 0.68],
+    treeWarmAccent: [0.98, 0.34, 0.58],
+    treeCoolAccent: [0.58, 0.64, 1.0],
+    swatch: ['#eb247a', '#ff8fb8', '#6847ff'],
   },
   'amber-monograph': {
     id: 'amber-monograph',
-    label: 'Amber Gold',
+    label: 'Arbor Amber Gold',
     innerGlow: [1.0, 0.86, 0.64],
     warmCoreA: [0.88, 0.28, 0.05],
     warmCoreB: [0.98, 0.64, 0.18],
@@ -99,6 +120,22 @@ export const PALETTES: Record<PaletteId, PaletteConfig> = {
     treeWarmAccent: [1.0, 0.68, 0.24],
     treeCoolAccent: [0.86, 0.82, 0.76],
     swatch: ['#e04d0d', '#f7b249', '#e6d7c3'],
+  },
+  'aurora-frost': {
+    id: 'aurora-frost',
+    label: 'Arbor Aurora',
+    innerGlow: [0.55, 1.0, 0.78],
+    warmCoreA: [0.1, 0.76, 0.46],
+    warmCoreB: [0.42, 0.96, 0.64],
+    warmHighlight: [0.88, 1.0, 0.92],
+    outerBandA: [0.12, 0.52, 0.88],
+    outerBandB: [0.62, 0.9, 1.0],
+    outerHighlight: [0.96, 1.0, 1.0],
+    dotNear: [0.6, 0.96, 0.88],
+    dotFar: [0.1, 0.36, 0.66],
+    treeWarmAccent: [0.34, 0.94, 0.62],
+    treeCoolAccent: [0.54, 0.88, 1.0],
+    swatch: ['#1ac275', '#8ef5c4', '#4caeff'],
   },
 };
 

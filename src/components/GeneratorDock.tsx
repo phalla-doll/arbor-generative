@@ -1,5 +1,6 @@
-import { useEffect } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
+  Check,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -30,9 +31,17 @@ export function GeneratorDock({
   open,
   onToggleOpen,
 }: GeneratorDockProps) {
-  // Keyboard shortcut: H to toggle controls drawer, Space to pause/resume
+  const [themeMenuOpen, setThemeMenuOpen] = useState(false);
+  const themeDropdownRef = useRef<HTMLDivElement | null>(null);
+  const activePalette = PALETTES[params.paletteId];
+
+  // Keyboard shortcut: H to toggle controls drawer, Escape to close theme dropdown
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && themeMenuOpen) {
+        setThemeMenuOpen(false);
+        return;
+      }
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) {
         return;
       }
@@ -42,7 +51,28 @@ export function GeneratorDock({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [onToggleOpen]);
+  }, [onToggleOpen, themeMenuOpen]);
+
+  // Close theme dropdown when clicking outside or collapsing dock
+  useEffect(() => {
+    if (!open) {
+      setThemeMenuOpen(false);
+    }
+  }, [open]);
+
+  useEffect(() => {
+    if (!themeMenuOpen) return;
+    const onPointerDown = (e: PointerEvent) => {
+      if (
+        themeDropdownRef.current &&
+        !themeDropdownRef.current.contains(e.target as Node)
+      ) {
+        setThemeMenuOpen(false);
+      }
+    };
+    window.addEventListener('pointerdown', onPointerDown);
+    return () => window.removeEventListener('pointerdown', onPointerDown);
+  }, [themeMenuOpen]);
 
   const randomizeSeed = () => {
     const nextSeed = Math.floor(1000 + Math.random() * 8999);
@@ -110,35 +140,78 @@ export function GeneratorDock({
               </button>
             </div>
 
-            {/* Palette Selector */}
-            <div className="flex items-center gap-1.5">
-              {PALETTE_LIST.map((p) => {
-                const active = params.paletteId === p.id;
-                return (
-                  <button
-                    key={p.id}
-                    type="button"
-                    onClick={() => onChange({ paletteId: p.id as PaletteId })}
-                    className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[12px] font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                      active
-                        ? 'bg-white text-black'
-                        : 'bg-white/[0.05] text-white/70 hover:text-white hover:bg-white/[0.1]'
-                    }`}
-                  >
-                    <span className="flex items-center -space-x-1" aria-hidden="true">
+            {/* Pre-defined Arbor Color Theme Dropdown */}
+            <div ref={themeDropdownRef} className="relative flex items-center gap-2">
+              <span className="text-[11px] font-medium text-white/45 whitespace-nowrap">Theme</span>
+              <button
+                type="button"
+                aria-haspopup="listbox"
+                aria-expanded={themeMenuOpen}
+                aria-label="Select Arbor color theme"
+                onClick={() => setThemeMenuOpen((prev) => !prev)}
+                className="inline-flex items-center justify-between gap-2.5 min-w-[168px] px-3 py-1.5 rounded-lg border border-white/12 bg-black/85 text-[12px] font-medium text-white hover:border-white/25 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40 whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <span className="inline-flex items-center gap-2 truncate">
+                  <span className="flex items-center -space-x-1 shrink-0" aria-hidden="true">
+                    {activePalette.swatch.map((hex, i) => (
                       <span
-                        className="w-2 h-2 rounded-full"
-                        style={{ backgroundColor: p.swatch[0] }}
+                        key={i}
+                        className="w-2.5 h-2.5 rounded-full ring-1 ring-black/80"
+                        style={{ backgroundColor: hex }}
                       />
-                      <span
-                        className="w-2 h-2 rounded-full"
-                        style={{ backgroundColor: p.swatch[2] }}
-                      />
-                    </span>
-                    <span>{p.label}</span>
-                  </button>
-                );
-              })}
+                    ))}
+                  </span>
+                  <span className="truncate">{activePalette.label}</span>
+                </span>
+                <ChevronUp
+                  className={`w-3.5 h-3.5 text-white/55 transition-transform duration-150 shrink-0 ${
+                    themeMenuOpen ? 'rotate-180' : ''
+                  }`}
+                />
+              </button>
+
+              {themeMenuOpen && (
+                <div
+                  role="listbox"
+                  aria-label="Arbor color themes"
+                  className="absolute bottom-full left-0 mb-2 w-[210px] rounded-lg border border-white/15 bg-[#0a0b0e] p-1 shadow-2xl z-40"
+                >
+                  {PALETTE_LIST.map((p) => {
+                    const selected = params.paletteId === p.id;
+                    return (
+                      <button
+                        key={p.id}
+                        type="button"
+                        role="option"
+                        aria-selected={selected}
+                        onClick={() => {
+                          onChange({ paletteId: p.id as PaletteId });
+                          setThemeMenuOpen(false);
+                        }}
+                        className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-md text-[12px] transition-colors whitespace-nowrap cursor-pointer ${
+                          selected
+                            ? 'bg-white/12 text-white font-medium'
+                            : 'text-white/75 hover:bg-white/[0.06] hover:text-white'
+                        }`}
+                      >
+                        <span className="inline-flex items-center gap-2.5 truncate">
+                          <span className="flex items-center -space-x-1 shrink-0" aria-hidden="true">
+                            {p.swatch.map((hex, idx) => (
+                              <span
+                                key={idx}
+                                className="w-2.5 h-2.5 rounded-full ring-1 ring-[#0a0b0e]"
+                                style={{ backgroundColor: hex }}
+                              />
+                            ))}
+                          </span>
+                          <span className="truncate">{p.label}</span>
+                        </span>
+                        {selected && <Check className="w-3.5 h-3.5 text-white shrink-0" />}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
             </div>
 
             {/* Sliders: Orbit Speed, Canopy Density, Luminance */}

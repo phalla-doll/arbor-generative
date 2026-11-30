@@ -108,12 +108,12 @@ export const ArborVortexCanvas = forwardRef<ArborCanvasHandle, ArborVortexCanvas
 
       const scene = new THREE.Scene();
       scene.background = new THREE.Color(0x000000);
-      scene.fog = new THREE.FogExp2(0x000000, 0.022);
+      scene.fog = new THREE.FogExp2(0x000000, 0.0115);
 
-      // Low elevated camera matching the iconic perspective foreshortening of the reference
-      const camera = new THREE.PerspectiveCamera(37, width / Math.max(1, height), 0.1, 120);
-      const baseCamPos = new THREE.Vector3(0, 3.72, 16.4);
-      const lookTarget = new THREE.Vector3(0, 1.48, 0);
+      // Telephoto low-angle camera matching the iconic perspective & deep stippled foreground
+      const camera = new THREE.PerspectiveCamera(25, width / Math.max(1, height), 0.2, 180);
+      const baseCamPos = new THREE.Vector3(0, 6.2, 38.0);
+      const lookTarget = new THREE.Vector3(0, -0.45, 0);
       camera.position.copy(baseCamPos);
       camera.lookAt(lookTarget);
 
@@ -174,10 +174,12 @@ export const ArborVortexCanvas = forwardRef<ArborCanvasHandle, ArborVortexCanvas
         const w = container.clientWidth || window.innerWidth;
         const h = container.clientHeight || 620;
         const pr = isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2);
-        camera.aspect = w / Math.max(1, h);
-        // Slightly pull camera back on narrower viewports so the full ring span remains visible
-        const narrowBoost = w < 768 ? (768 - w) / 768 * 5.2 : 0;
-        baseCamPos.z = 16.4 + narrowBoost;
+        const aspect = w / Math.max(1, h);
+        camera.aspect = aspect;
+        // Gracefully widen distance on narrower viewports so the luminous ring span stays framed
+        const aspectDeficit = Math.max(0, 2.05 - aspect);
+        baseCamPos.z = 38.0 + aspectDeficit * 14.5;
+        baseCamPos.y = 6.2 + aspectDeficit * 1.9;
         camera.updateProjectionMatrix();
         renderer.setPixelRatio(pr);
         renderer.setSize(w, h, false);
@@ -232,11 +234,11 @@ export const ArborVortexCanvas = forwardRef<ArborCanvasHandle, ArborVortexCanvas
         // Smooth exponential damping for mouse parallax
         const tx = cur.parallax ? pointerTarget.x : 0;
         const ty = cur.parallax ? pointerTarget.y : 0;
-        pointerCurrent.x = THREE.MathUtils.damp(pointerCurrent.x, tx, 3.2, dt);
-        pointerCurrent.y = THREE.MathUtils.damp(pointerCurrent.y, ty, 3.2, dt);
+        pointerCurrent.x = THREE.MathUtils.damp(pointerCurrent.x, tx, 3.0, dt);
+        pointerCurrent.y = THREE.MathUtils.damp(pointerCurrent.y, ty, 3.0, dt);
 
-        camera.position.x = baseCamPos.x + pointerCurrent.x * 1.15;
-        camera.position.y = baseCamPos.y - pointerCurrent.y * 0.42;
+        camera.position.x = baseCamPos.x + pointerCurrent.x * 2.1;
+        camera.position.y = baseCamPos.y - pointerCurrent.y * 0.72;
         camera.position.z = baseCamPos.z;
         camera.lookAt(lookTarget);
 

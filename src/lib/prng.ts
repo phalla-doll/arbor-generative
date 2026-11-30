@@ -139,5 +139,5 @@ export const PALETTES: Record<PaletteId, PaletteConfig> = {
   },
 };
 
-export const OBSERVER_ANGLE = 2.24; // Front-left (~7:30 o'clock from viewer)
-export const OBSERVER_RADIUS = 8.15;
+export const OBSERVER_ANGLE = 2.06; // Front-left (~7:30 o'clock from viewer)
+export const OBSERVER_RADIUS = 15.15;

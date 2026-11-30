@@ -39,9 +39,9 @@ function ArborMark() {
     >
       <circle cx="14" cy="14" r="13.5" fill="#FFFFFF" />
       <path
-        d="M14 23V12.2M14 16.5L9.2 12.2M14 14.8L18.8 10.9M14 12.2L11.1 8.4M14 12.2L16.9 8.1M11.4 14.2L8.2 14.8M16.5 12.8L19.9 13.6M14 12.2V7.2"
+        d="M14 23.2V6.8M14 18.2L8.4 13.8M14 18.2L19.6 13.8M14 14.5L9.4 10.4M14 14.5L18.6 10.4M14 11.1L11.2 8.1M14 11.1L16.8 8.1M11 15.8L7.8 16.5M17 15.8L20.2 16.5"
         stroke="#000000"
-        strokeWidth="1.55"
+        strokeWidth="1.5"
         strokeLinecap="round"
         strokeLinejoin="round"
       />

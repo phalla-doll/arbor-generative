@@ -3,19 +3,20 @@ import { ArborFooter } from './components/ArborFooter';
 import { GeneratorDock } from './components/GeneratorDock';
 import type { ArborCanvasHandle, GeneratorParams } from './components/ArborVortexCanvas';
 
+const DEFAULT_PARAMS: GeneratorParams = {
+  seed: 2026,
+  paletteId: 'arbor-solar',
+  speed: 1.0,
+  glow: 1.05,
+  density: 1.0,
+  paused: false,
+  parallax: true,
+};
+
 export default function App() {
   const canvasRef = useRef<ArborCanvasHandle | null>(null);
   const [dockOpen, setDockOpen] = useState(false);
-
-  const [params, setParams] = useState<GeneratorParams>({
-    seed: 2026,
-    paletteId: 'arbor-solar',
-    speed: 1.0,
-    glow: 1.05,
-    density: 1.0,
-    paused: false,
-    parallax: true,
-  });
+  const [params, setParams] = useState<GeneratorParams>(DEFAULT_PARAMS);
 
   // Respect prefers-reduced-motion on mount
   useEffect(() => {
@@ -30,6 +31,10 @@ export default function App() {
     setParams((prev) => ({ ...prev, ...patch }));
   }, []);
 
+  const handleReset = useCallback(() => {
+    setParams(DEFAULT_PARAMS);
+  }, []);
+
   const handleExportPng = useCallback(() => {
     canvasRef.current?.exportPng();
   }, []);
@@ -40,6 +45,7 @@ export default function App() {
       <GeneratorDock
         params={params}
         onChange={handlePatch}
+        onReset={handleReset}
         onExportPng={handleExportPng}
         open={dockOpen}
         onToggleOpen={() => setDockOpen((v) => !v)}

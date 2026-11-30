@@ -46,8 +46,6 @@ const DISK_FRAGMENT_SHADER = /* glsl */ `
 
   varying vec3 vWorldPos;
 
-  const float PI = 3.14159265359;
-  const float TAU = 6.28318530718;
   const float OBSERVER_ANGLE = ${OBSERVER_ANGLE.toFixed(4)};
   const float OBSERVER_RADIUS = ${OBSERVER_RADIUS.toFixed(4)};
 
@@ -58,12 +56,6 @@ const DISK_FRAGMENT_SHADER = /* glsl */ `
     return fract(p);
   }
 
-  float hash21(vec2 p) {
-    vec3 p3 = fract(vec3(p.xyx) * 0.1031);
-    p3 += dot(p3, p3.yzx + 33.33);
-    return fract((p3.x + p3.y) * p3.z);
-  }
-
   float noise1D(float x) {
     float i = floor(x);
     float f = fract(x);
@@ -71,130 +63,145 @@ const DISK_FRAGMENT_SHADER = /* glsl */ `
     return mix(hash11(i), hash11(i + 1.0), u);
   }
 
-  // Smooth circular angular noise (seamlessly wraps at 0 / 2*PI)
+  // Smooth circular angular light-painting streak (wraps seamlessly around 2*PI)
   float angularStreak(float rId, float angle, float freq, float speedDir, float timeVal) {
     float rot = angle + timeVal * speedDir;
-    float s1 = sin(rot * freq + rId * 11.7 + uSeedOffset);
-    float s2 = sin(rot * (freq * 2.0) - rId * 7.3 + 1.4);
-    float s3 = cos(rot * (freq * 3.0) + rId * 5.1);
-    float val = s1 * 0.55 + s2 * 0.3 + s3 * 0.15;
-    return smoothstep(-0.35, 0.78, val);
+    float s1 = sin(rot * freq + rId * 13.7 + uSeedOffset);
+    float s2 = sin(rot * (freq * 2.0) - rId * 7.3 + 1.25);
+    float s3 = cos(rot * (freq * 3.0) + rId * 5.9);
+    float val = s1 * 0.56 + s2 * 0.29 + s3 * 0.15;
+    return smoothstep(-0.38, 0.8, val);
   }
 
-  // Computes a crisp multi-layered concentric light-painting filament signal
-  float ringFilaments(float r, float angle, float density, float speedScale, float timeVal) {
-    // Organic subtle radial breathing so rings feel hand-painted / long-exposure
-    float warp = sin(angle * 2.0 + r * 0.75 + uSeedOffset) * 0.025
-               + cos(angle * 3.0 - r * 1.15) * 0.015;
+  // Three-harmonic razor-sharp concentric orbital filament synthesis
+  float ringFilaments(float r, float angle, float density, float speedScale, float timeVal, float camDist) {
+    // Delicate organic radial waviness so tracks feel photographic rather than rigid
+    float warp = sin(angle * 2.0 + r * 0.42 + uSeedOffset) * 0.035
+               + cos(angle * 3.0 - r * 0.65) * 0.02;
     float rw = r + warp;
 
-    // Layer A: Primary crisp tracks
+    // Universal distance-based anti-aliasing (zero WebGL derivative extension reliance)
+    float aa = clamp(camDist * 0.00055 * density, 0.024, 0.18);
+
+    // Layer A: Broad luminous ribbon grooves
     float trackA = rw * density;
     float idA = floor(trackA);
     float fA = fract(trackA) - 0.5;
-    float lineWidthA = mix(0.08, 0.34, hash11(idA + 17.3 + uSeedOffset));
-    float radialA = exp(-(fA * fA) / (lineWidthA * lineWidthA));
-    float keplerA = speedScale / pow(max(0.7, r), 0.55);
-    float arcA = mix(0.32, 1.0, angularStreak(idA, angle, 1.0 + floor(hash11(idA + 3.1) * 3.0), keplerA, timeVal));
+    float wA = max(aa, mix(0.075, 0.3, hash11(idA + 17.3 + uSeedOffset)));
+    float radA = exp(-(fA * fA) / (wA * wA));
+    float velA = speedScale / pow(max(1.2, r), 0.55);
+    float arcA = mix(0.35, 1.0, angularStreak(idA, angle, 1.0 + floor(hash11(idA + 3.1) * 3.0), velA, timeVal));
 
-    // Layer B: Fine hair-thin bright filaments offset in frequency
-    float trackB = rw * (density * 1.93) + 0.37;
+    // Layer B: Hair-thin bright incandescent threads
+    float trackB = rw * (density * 2.08) + 0.31;
     float idB = floor(trackB);
     float fB = fract(trackB) - 0.5;
-    float radialB = exp(-(fB * fB) / 0.022);
-    float keplerB = speedScale * 1.35 / pow(max(0.7, r), 0.5);
-    float arcB = angularStreak(idB + 41.0, angle, 2.0 + floor(hash11(idB + 9.7) * 3.0), keplerB, timeVal);
+    float wB = max(aa * 1.15, 0.11);
+    float radB = exp(-(fB * fB) / (wB * wB));
+    float velB = speedScale * 1.32 / pow(max(1.2, r), 0.52);
+    float arcB = angularStreak(idB + 43.0, angle, 2.0 + floor(hash11(idB + 9.7) * 3.0), velB, timeVal);
 
-    return radialA * arcA * 0.78 + radialB * arcB * 0.65;
+    // Layer C: Ultra-fine crisp harmonic shimmer grooves
+    float trackC = rw * (density * 3.45) + 0.67;
+    float idC = floor(trackC);
+    float fC = fract(trackC) - 0.5;
+    float wC = max(aa * 1.35, 0.12);
+    float radC = exp(-(fC * fC) / (wC * wC));
+    float velC = -speedScale * 0.45 / pow(max(1.2, r), 0.58);
+    float arcC = angularStreak(idC + 91.0, angle, 3.0, velC, timeVal);
+
+    return radA * arcA * 0.74 + radB * arcB * 0.58 + radC * arcC * 0.28;
   }
 
   void main() {
     vec2 p = vWorldPos.xz;
-    // Slight subtle ellipticity in world space matches the sweeping horizon feel
     float r = length(p);
-    if (r > 13.5) discard;
+    if (r > 20.5) discard;
 
+    float camDist = length(cameraPosition - vWorldPos);
     float angle = atan(p.y, p.x);
-    float t = uTime * (0.38 * uSpeed);
+    float t = uTime * (0.42 * uSpeed);
 
     vec3 col = vec3(0.0);
 
-    // 1. Innermost cool eye & swirling ice-white rings around the tree roots (r: 0.25 -> 1.85)
-    float rootMask = smoothstep(0.18, 0.65, r) * (1.0 - smoothstep(1.35, 2.15, r));
-    float rootSoftGlow = exp(-pow((r - 0.55) / 0.72, 2.0)) * 0.42;
-    float rootRings = ringFilaments(r, angle, 8.2, 1.4, t);
-    vec3 rootCol = mix(uInnerGlow, uOuterHighlight, smoothstep(0.75, 1.55, r));
-    col += uInnerGlow * rootSoftGlow * 0.75;
-    col += rootCol * rootRings * rootMask * 1.25;
+    // 1. Innermost cool eye & swirling ice-white rings hugging the tree roots (r: 0.4 -> 3.65)
+    float rootMask = smoothstep(0.35, 1.25, r) * (1.0 - smoothstep(2.75, 4.05, r));
+    float rootSoftGlow = exp(-pow((r - 1.1) / 1.35, 2.0)) * 0.44;
+    float rootRings = ringFilaments(r, angle, 4.6, 2.1, t, camDist);
+    vec3 rootCol = mix(uInnerGlow, uOuterHighlight, smoothstep(1.3, 3.0, r));
+    col += uInnerGlow * rootSoftGlow * 0.8;
+    col += rootCol * rootRings * rootMask * 1.28;
 
-    // 2. Fiery warm core band (r: 1.45 -> 4.75): golden-white inner edge -> fiery red-orange accretion disk
-    float warmIn = smoothstep(1.25, 1.95, r);
-    float warmOut = 1.0 - smoothstep(4.35, 5.15, r);
+    // 2. Fiery luminous warm core (r: 2.95 -> 9.05): cream-gold inner rim -> molten orange -> vermilion red
+    float warmIn = smoothstep(2.55, 3.75, r);
+    float warmOut = 1.0 - smoothstep(8.15, 9.35, r);
     float warmBand = warmIn * warmOut;
 
-    float warmFilaments = ringFilaments(r, angle, 9.6, 0.95, t);
-    float warmBaseBed = smoothstep(1.4, 2.2, r) * (1.0 - smoothstep(4.1, 4.95, r)) * 0.48;
+    float warmFilaments = ringFilaments(r, angle, 5.2, 1.45, t, camDist);
+    float warmBaseBed = smoothstep(2.9, 4.3, r) * (1.0 - smoothstep(7.7, 9.1, r)) * 0.46;
 
-    // Color progression across the warm core:
-    // Inner rim (1.5-2.5): hot gold/amber/cream -> Mid/Outer (2.5-4.6): vivid vermilion-orange-red
-    float warmGrad = smoothstep(1.55, 3.65, r);
-    vec3 warmTone = mix(uWarmHighlight, uWarmCoreB, smoothstep(1.45, 2.45, r));
-    warmTone = mix(warmTone, uWarmCoreA, smoothstep(2.35, 3.95, r));
+    // Crisp concentric dark groove modulation inside the red band for photographic depth
+    float warmGroove = 0.76 + 0.24 * sin(r * 6.4 + noise1D(r * 1.4 + uSeedOffset) * 2.2);
 
-    // Hot filament peaks lift toward incandescent gold-white
-    vec3 warmStreakColor = mix(warmTone, uWarmHighlight, smoothstep(0.72, 1.35, warmFilaments) * (1.0 - warmGrad * 0.45));
-    col += (warmTone * warmBaseBed + warmStreakColor * warmFilaments * 1.32) * warmBand;
+    vec3 warmTone = mix(uWarmHighlight, uWarmCoreB, smoothstep(2.85, 4.75, r));
+    warmTone = mix(warmTone, uWarmCoreA, smoothstep(4.55, 7.25, r));
 
-    // Crisp bright golden-white inner accent ribbon around r ~ 2.05
-    float innerRibbon = exp(-pow((r - 2.08) / 0.24, 2.0));
-    float innerRibbonArc = 0.65 + 0.35 * sin(angle * 2.0 + t * 0.95);
-    col += uWarmHighlight * innerRibbon * innerRibbonArc * 0.78;
+    float innerRatio = 1.0 - smoothstep(3.2, 7.0, r);
+    vec3 warmStreakColor = mix(
+      warmTone,
+      uWarmHighlight,
+      smoothstep(0.68, 1.38, warmFilaments) * (0.45 + 0.55 * innerRatio)
+    );
+    col += (warmTone * warmBaseBed + warmStreakColor * warmFilaments * 1.34) * warmGroove * warmBand;
 
-    // 3. Dark chromatic valley + razor-thin bridging filaments (r: 4.65 -> 5.45)
-    float bridgeMask = exp(-pow((r - 5.02) / 0.38, 2.0));
-    float bridgeLines = ringFilaments(r, angle, 12.0, 0.68, t);
-    col += mix(uWarmCoreA, uOuterBandA, smoothstep(4.65, 5.35, r)) * bridgeLines * bridgeMask * 0.55;
+    // Blazing cream-gold inner ribbon right around r ~ 3.85 (echoing the intense bright inner ring in reference)
+    float innerRibbon = exp(-pow((r - 3.85) / 0.45, 2.0));
+    float innerRibbonArc = 0.72 + 0.28 * sin(angle * 2.0 + t * 1.15);
+    col += uWarmHighlight * innerRibbon * innerRibbonArc * 0.85;
 
-    // 4. Outer luminous electric-white & cobalt-blue light-trail band (r: 5.20 -> 9.20)
-    float blueIn = smoothstep(5.05, 5.75, r);
-    float blueOut = 1.0 - smoothstep(8.15, 9.65, r);
+    // 3. Dark chromatic valley + razor-thin bridging filaments (r: 8.8 -> 10.1)
+    float bridgeMask = exp(-pow((r - 9.42) / 0.62, 2.0));
+    float bridgeLines = ringFilaments(r, angle, 6.4, 0.92, t, camDist);
+    col += mix(uWarmCoreA, uOuterBandA, smoothstep(8.8, 10.0, r)) * bridgeLines * bridgeMask * 0.52;
+
+    // 4. Sweeping outer electric ice-white & cobalt-blue light-trail band (r: 9.75 -> 16.5)
+    float blueIn = smoothstep(9.55, 10.7, r);
+    float blueOut = 1.0 - smoothstep(14.85, 17.2, r);
     float blueBand = blueIn * blueOut;
 
-    float blueFilaments = ringFilaments(r, angle, 8.8, 0.58, t);
-    float blueFine = ringFilaments(r, angle + 1.2, 14.5, 0.42, -t * 0.65);
+    float blueFilaments = ringFilaments(r, angle, 4.9, 0.82, t, camDist);
+    float blueFine = ringFilaments(r, angle + 1.35, 8.2, 0.56, -t * 0.6, camDist);
 
-    // Sculpt distinct bright sweeping white-ice tracks interlaced with deep cobalt channels
-    float channelMod = 0.52 + 0.48 * sin(r * 4.8 + noise1D(r * 2.2 + uSeedOffset) * 2.5);
-    vec3 blueTone = mix(uOuterBandA, uOuterBandB, smoothstep(5.3, 7.6, r));
+    // Distinct bright sweeping white-ice tracks separated by deep cobalt channels
+    float channelMod = 0.48 + 0.52 * sin(r * 2.85 + noise1D(r * 1.2 + uSeedOffset) * 2.4);
+    vec3 blueTone = mix(uOuterBandA, uOuterBandB, smoothstep(9.9, 14.2, r));
     vec3 blueStreakColor = mix(
       blueTone,
       uOuterHighlight,
-      smoothstep(0.35, 1.08, blueFilaments * channelMod + blueFine * 0.45)
+      smoothstep(0.32, 1.02, blueFilaments * channelMod + blueFine * 0.42)
     );
 
-    float blueBase = smoothstep(5.35, 6.2, r) * (1.0 - smoothstep(7.9, 9.1, r)) * 0.26;
-    col += (blueTone * blueBase + blueStreakColor * (blueFilaments * 1.18 + blueFine * 0.42)) * blueBand;
+    float blueBase = smoothstep(10.0, 11.4, r) * (1.0 - smoothstep(14.6, 16.6, r)) * 0.24;
+    col += (blueTone * blueBase + blueStreakColor * (blueFilaments * 1.22 + blueFine * 0.44)) * blueBand;
 
-    // Subtle secondary fiery red-orange outer ghost rings peeking through at r ~ 8.35 - 9.15 (signature detail from reference!)
-    float outerRedBand = exp(-pow((r - 8.65) / 0.48, 2.0));
-    float outerRedLine = ringFilaments(r, angle, 11.2, 0.35, t);
-    col += mix(uWarmCoreA, uWarmCoreB, 0.3) * outerRedLine * outerRedBand * 0.72;
+    // Signature outer warm vermilion-orange ghost streak woven along the outer perimeter (r ~ 15.6 - 16.8)
+    float outerRedBand = exp(-pow((r - 16.15) / 0.72, 2.0));
+    float outerRedLine = ringFilaments(r, angle, 6.2, 0.46, t, camDist);
+    col += mix(uWarmCoreA, uWarmCoreB, 0.28) * outerRedLine * outerRedBand * 0.78;
 
-    // 5. Outer soft blue glow bed transitioning seamlessly into the stippled dot grid
-    float outerHalo = smoothstep(7.2, 8.8, r) * (1.0 - smoothstep(9.0, 12.8, r));
+    // 5. Soft sapphire bed transitioning cleanly into the outer stippled dot-matrix
+    float outerHalo = smoothstep(13.5, 16.2, r) * (1.0 - smoothstep(16.5, 20.2, r));
     col += uOuterBandA * outerHalo * 0.14;
 
-    // 6. Radial shadow cast by the lone observer standing on the outer white ring
+    // 6. Crisp radial shadow cast by the lone observer outward from OBSERVER_RADIUS
     float dAngle = atan(sin(angle - OBSERVER_ANGLE), cos(angle - OBSERVER_ANGLE));
-    // Narrow razor shadow widening slightly as it extends outward past the observer
-    float halfWidth = mix(0.011, 0.026, smoothstep(OBSERVER_RADIUS, 13.5, r));
-    float radialShadowMask = smoothstep(OBSERVER_RADIUS - 0.08, OBSERVER_RADIUS + 0.14, r)
-                           * (1.0 - smoothstep(halfWidth * 0.35, halfWidth, abs(dAngle)));
-    col *= (1.0 - radialShadowMask * 0.94);
+    float halfWidth = mix(0.0085, 0.02, smoothstep(OBSERVER_RADIUS, 20.5, r));
+    float radialShadowMask = smoothstep(OBSERVER_RADIUS - 0.12, OBSERVER_RADIUS + 0.22, r)
+                           * (1.0 - smoothstep(halfWidth * 0.3, halfWidth, abs(dAngle)));
+    col *= (1.0 - radialShadowMask * 0.96);
 
-    // Master glow & radial vignette fade
     col *= (0.86 + 0.28 * uGlow);
-    float outerClip = 1.0 - smoothstep(10.8, 13.4, r);
+    float outerClip = 1.0 - smoothstep(17.5, 20.4, r);
     float alpha = clamp(max(col.r, max(col.g, col.b)) * 1.15, 0.0, 1.0) * outerClip;
 
     gl_FragColor = vec4(col * outerClip, alpha);
@@ -223,19 +230,19 @@ const DOTS_VERTEX_SHADER = /* glsl */ `
 
   void main() {
     // Slow Keplerian orbital drift
-    float angularVel = (0.042 * uSpeed) / pow(max(1.0, aRadius), 0.72);
+    float angularVel = (0.048 * uSpeed) / pow(max(1.5, aRadius), 0.72);
     float theta = aAngle + uTime * angularVel;
 
     vec3 pos = vec3(
       cos(theta) * aRadius,
-      0.018,
+      0.02,
       sin(theta) * aRadius
     );
 
     vec4 mvPosition = modelViewMatrix * vec4(pos, 1.0);
     gl_Position = projectionMatrix * mvPosition;
 
-    float tRad = smoothstep(7.2, 21.5, aRadius);
+    float tRad = smoothstep(14.0, 31.5, aRadius);
     vec3 baseCol = mix(uDotNear, uDotFar, tRad);
 
     // Subtle warm ember tracks woven into select outer rings
@@ -243,23 +250,23 @@ const DOTS_VERTEX_SHADER = /* glsl */ `
       baseCol = mix(baseCol, uWarmAccent, 0.72);
     }
 
-    // Subtle twinkling wave along each dotted orbit
-    float wave = 0.72 + 0.28 * sin(theta * 5.0 + aRadius * 1.7 - uTime * 0.65);
+    // Subtle undulating luminance wave along concentric tracks
+    float wave = 0.74 + 0.26 * sin(theta * 6.0 + aRadius * 1.1 - uTime * 0.6);
 
-    // Apply the lone observer's long radial shadow slicing through the outer dotted rings!
+    // Lone observer's long razor-sharp dark shadow slicing diagonally to the bottom-left foreground!
     float dAngle = atan(sin(theta - OBSERVER_ANGLE), cos(theta - OBSERVER_ANGLE));
-    float halfWidth = mix(0.012, 0.036, smoothstep(OBSERVER_RADIUS, 22.0, aRadius));
-    float inShadow = smoothstep(OBSERVER_RADIUS - 0.05, OBSERVER_RADIUS + 0.15, aRadius)
-                   * (1.0 - smoothstep(halfWidth * 0.35, halfWidth, abs(dAngle)));
+    float halfWidth = mix(0.0085, 0.028, smoothstep(OBSERVER_RADIUS, 31.0, aRadius));
+    float inShadow = smoothstep(OBSERVER_RADIUS - 0.1, OBSERVER_RADIUS + 0.22, aRadius)
+                   * (1.0 - smoothstep(halfWidth * 0.3, halfWidth, abs(dAngle)));
 
-    // Fade outer edge smoothly into pure black
-    float edgeFade = (1.0 - smoothstep(16.5, 23.0, aRadius)) * smoothstep(6.8, 8.2, aRadius);
+    // Smooth atmospheric fade into pure black at far horizon and extreme edges
+    float edgeFade = (1.0 - smoothstep(25.5, 33.5, aRadius)) * smoothstep(13.2, 15.2, aRadius);
 
-    vColor = baseCol * (0.85 + 0.3 * uGlow) * wave * (1.0 - inShadow * 0.96);
-    vAlpha = edgeFade * (0.48 + 0.52 * wave) * (1.0 - inShadow * 0.92);
+    vColor = baseCol * (0.86 + 0.3 * uGlow) * wave * (1.0 - inShadow * 0.97);
+    vAlpha = edgeFade * (0.52 + 0.48 * wave) * (1.0 - inShadow * 0.95);
 
     float dist = max(1.0, -mvPosition.z);
-    gl_PointSize = clamp((aSize * uPixelRatio * 240.0) / dist, 1.1, 7.5);
+    gl_PointSize = clamp((aSize * uPixelRatio * 480.0) / dist, 1.1, 6.2);
   }
 `;
 
@@ -271,7 +278,7 @@ const DOTS_FRAGMENT_SHADER = /* glsl */ `
     vec2 uv = gl_PointCoord - vec2(0.5);
     float d = length(uv);
     if (d > 0.5) discard;
-    float disc = smoothstep(0.5, 0.12, d);
+    float disc = smoothstep(0.5, 0.14, d);
     gl_FragColor = vec4(vColor * disc, vAlpha * disc);
   }
 `;
@@ -293,16 +300,15 @@ const SPARKS_VERTEX_SHADER = /* glsl */ `
   varying float vAlpha;
 
   void main() {
-    float drift = uTime * (0.14 * uSpeed) / pow(max(1.0, aRadius), 0.6);
+    float drift = uTime * (0.16 * uSpeed) / pow(max(1.2, aRadius), 0.62);
     float theta = aAngle + drift;
 
-    // Gentle upward float & loop
-    float yLoop = mod(aHeight + uTime * (0.08 + aPhase * 0.08) * max(0.25, uSpeed), 4.8);
-    float fadeY = smoothstep(0.0, 0.55, yLoop) * (1.0 - smoothstep(3.0, 4.8, yLoop));
+    float yLoop = mod(aHeight + uTime * (0.09 + aPhase * 0.09) * max(0.25, uSpeed), 5.8);
+    float fadeY = smoothstep(0.0, 0.65, yLoop) * (1.0 - smoothstep(3.6, 5.8, yLoop));
 
     vec3 pos = vec3(
       cos(theta) * aRadius,
-      yLoop + 0.05,
+      yLoop + 0.08,
       sin(theta) * aRadius
     );
 
@@ -311,10 +317,10 @@ const SPARKS_VERTEX_SHADER = /* glsl */ `
 
     float twinkle = 0.55 + 0.45 * sin(uTime * (2.0 + aPhase * 3.0) + aPhase * 24.0);
     vColor = aColor * (0.85 + 0.35 * uGlow) * twinkle;
-    vAlpha = fadeY * twinkle * 0.65;
+    vAlpha = fadeY * twinkle * 0.62;
 
     float dist = max(1.0, -mvPosition.z);
-    gl_PointSize = clamp((aSize * uPixelRatio * 210.0) / dist, 1.0, 9.0);
+    gl_PointSize = clamp((aSize * uPixelRatio * 440.0) / dist, 1.0, 7.5);
   }
 `;
 
@@ -326,7 +332,7 @@ const SPARKS_FRAGMENT_SHADER = /* glsl */ `
     vec2 uv = gl_PointCoord - vec2(0.5);
     float d = length(uv);
     if (d > 0.5) discard;
-    float glow = exp(-d * d * 20.0);
+    float glow = exp(-d * d * 22.0);
     gl_FragColor = vec4(vColor * glow, vAlpha * glow);
   }
 `;
@@ -349,11 +355,11 @@ const ROOT_GLOW_FRAGMENT = /* glsl */ `
     vec2 p = (vUv - 0.5) * 2.0;
     float d = length(p);
     if (d > 1.0) discard;
-    float inner = exp(-d * d * 9.5);
-    float outer = exp(-d * d * 2.4) * 0.28;
-    vec3 col = uColorInner * inner * 0.62 + uColorOuter * outer;
-    col *= (0.8 + 0.3 * uGlow);
-    float alpha = clamp(inner * 0.55 + outer * 0.6, 0.0, 1.0) * smoothstep(1.0, 0.4, d);
+    float inner = exp(-d * d * 10.5);
+    float outer = exp(-d * d * 2.6) * 0.28;
+    vec3 col = uColorInner * inner * 0.64 + uColorOuter * outer;
+    col *= (0.82 + 0.28 * uGlow);
+    float alpha = clamp(inner * 0.58 + outer * 0.58, 0.0, 1.0) * smoothstep(1.0, 0.38, d);
     gl_FragColor = vec4(col, alpha);
   }
 `;
@@ -366,8 +372,8 @@ export function createVortexSystem(
   const group = new THREE.Group();
   const disposables: Array<{ dispose: () => void }> = [];
 
-  // 1. Primary Concentric Light-Trail Shader Disk
-  const diskGeo = new THREE.PlaneGeometry(28, 28, 1, 1);
+  // 1. Primary Concentric Light-Trail Shader Disk (world radius ~ 20.5)
+  const diskGeo = new THREE.PlaneGeometry(42, 42, 1, 1);
   diskGeo.rotateX(-Math.PI / 2);
 
   const diskMat = new THREE.ShaderMaterial({
@@ -397,8 +403,8 @@ export function createVortexSystem(
   group.add(diskMesh);
   disposables.push(diskGeo, diskMat);
 
-  // 2. Stippled Concentric Outer Dot-Matrix Field (sweeping foreground & perimeter rings)
-  const ringCount = 66;
+  // 2. Stippled Concentric Outer Dot-Matrix Field (~36,000 crisp dots across 76 concentric tracks)
+  const ringCount = 76;
   const dotRadii: number[] = [];
   const dotAngles: number[] = [];
   const dotSizes: number[] = [];
@@ -406,20 +412,19 @@ export function createVortexSystem(
 
   for (let ringIdx = 0; ringIdx < ringCount; ringIdx++) {
     const t = ringIdx / (ringCount - 1);
-    const radius = 7.35 + Math.pow(t, 1.15) * 15.2;
-    // More dots per ring as circumference grows so spacing stays crisp & uniform
-    const dotsInRing = Math.floor(195 + radius * 16.5);
+    const radius = 14.1 + Math.pow(t, 1.08) * 19.0;
+    const dotsInRing = Math.floor(280 + radius * 14.5);
     const ringPhaseOffset = rng.range(0, Math.PI * 2);
     const isWarmAccentRing =
-      (radius > 8.15 && radius < 8.85 && ringIdx % 2 === 0) ||
-      (radius > 10.1 && radius < 10.65 && ringIdx % 3 === 0);
+      (radius > 15.4 && radius < 16.5 && ringIdx % 2 === 0) ||
+      (radius > 18.2 && radius < 19.0 && ringIdx % 3 === 0);
 
     for (let j = 0; j < dotsInRing; j++) {
       const angle = (j / dotsInRing) * Math.PI * 2 + ringPhaseOffset;
-      dotRadii.push(radius + rng.range(-0.015, 0.015));
+      dotRadii.push(radius + rng.range(-0.018, 0.018));
       dotAngles.push(angle);
       dotSizes.push(
-        radius < 9.6 ? rng.range(0.11, 0.18) : rng.range(0.085, 0.145)
+        radius < 17.5 ? rng.range(0.11, 0.175) : rng.range(0.085, 0.145)
       );
       dotTypes.push(isWarmAccentRing ? 1.0 : 0.0);
     }
@@ -429,10 +434,22 @@ export function createVortexSystem(
   const dummyPos = new Float32Array(dotCount * 3);
   const dotGeo = new THREE.BufferGeometry();
   dotGeo.setAttribute('position', new THREE.BufferAttribute(dummyPos, 3));
-  dotGeo.setAttribute('aRadius', new THREE.BufferAttribute(new Float32Array(dotRadii), 1));
-  dotGeo.setAttribute('aAngle', new THREE.BufferAttribute(new Float32Array(dotAngles), 1));
-  dotGeo.setAttribute('aSize', new THREE.BufferAttribute(new Float32Array(dotSizes), 1));
-  dotGeo.setAttribute('aBandType', new THREE.BufferAttribute(new Float32Array(dotTypes), 1));
+  dotGeo.setAttribute(
+    'aRadius',
+    new THREE.BufferAttribute(new Float32Array(dotRadii), 1)
+  );
+  dotGeo.setAttribute(
+    'aAngle',
+    new THREE.BufferAttribute(new Float32Array(dotAngles), 1)
+  );
+  dotGeo.setAttribute(
+    'aSize',
+    new THREE.BufferAttribute(new Float32Array(dotSizes), 1)
+  );
+  dotGeo.setAttribute(
+    'aBandType',
+    new THREE.BufferAttribute(new Float32Array(dotTypes), 1)
+  );
 
   const dotMat = new THREE.ShaderMaterial({
     uniforms: {
@@ -457,8 +474,8 @@ export function createVortexSystem(
   group.add(dotPoints);
   disposables.push(dotGeo, dotMat);
 
-  // 3. Ambient Rising Vortex Sparks & Floating Starlight
-  const sparkCount = 1400;
+  // 3. Ambient Rising Vortex Sparks
+  const sparkCount = 1500;
   const sPos = new Float32Array(sparkCount * 3);
   const sRadii = new Float32Array(sparkCount);
   const sAngles = new Float32Array(sparkCount);
@@ -472,14 +489,14 @@ export function createVortexSystem(
   const sparkColor = new THREE.Color();
 
   for (let i = 0; i < sparkCount; i++) {
-    const r = rng.range(1.1, 10.2);
+    const r = rng.range(1.6, 16.5);
     sRadii[i] = r;
     sAngles[i] = rng.range(0, Math.PI * 2);
-    sHeights[i] = rng.range(0, 4.8);
+    sHeights[i] = rng.range(0, 5.8);
     sSizes[i] = rng.range(0.06, 0.14);
     sPhases[i] = rng.next();
 
-    if (r < 5.0 && rng.next() < 0.65) {
+    if (r < 9.2 && rng.next() < 0.65) {
       sparkColor.copy(warmCol);
     } else {
       sparkColor.copy(coolCol);
@@ -518,8 +535,8 @@ export function createVortexSystem(
   group.add(sparkPoints);
   disposables.push(sparkGeo, sparkMat);
 
-  // 4. Soft Grounded Radial Glow Under Tree Base
-  const glowGeo = new THREE.PlaneGeometry(11.5, 11.5);
+  // 4. Soft Grounded Radial Bounce Glow Under Tree Roots
+  const glowGeo = new THREE.PlaneGeometry(19.5, 19.5);
   glowGeo.rotateX(-Math.PI / 2);
   const glowMat = new THREE.ShaderMaterial({
     uniforms: {
@@ -539,35 +556,39 @@ export function createVortexSystem(
   group.add(glowMesh);
   disposables.push(glowGeo, glowMat);
 
-  // 5. The Lone Observer Silhouette (composite 5-part procedural figure standing on the outer rim)
+  // 5. The Lone Observer Silhouette (composite 6-part miniature human figure on the outer luminous rim)
   const observerGroup = new THREE.Group();
   const silhouetteMat = new THREE.MeshBasicMaterial({ color: 0x050608 });
   disposables.push(silhouetteMat);
 
-  const legGeo = new THREE.CylinderGeometry(0.016, 0.014, 0.16, 6);
-  const torsoGeo = new THREE.CylinderGeometry(0.032, 0.024, 0.15, 8);
-  const headGeo = new THREE.SphereGeometry(0.026, 8, 8);
-  const cloakGeo = new THREE.ConeGeometry(0.042, 0.21, 8, 1, true);
-  disposables.push(legGeo, torsoGeo, headGeo, cloakGeo);
+  const legGeo = new THREE.CylinderGeometry(0.025, 0.022, 0.27, 6);
+  const torsoGeo = new THREE.CylinderGeometry(0.052, 0.038, 0.25, 8);
+  const cloakGeo = new THREE.ConeGeometry(0.068, 0.34, 8, 1, true);
+  const headGeo = new THREE.SphereGeometry(0.042, 8, 8);
+  const staffGeo = new THREE.CylinderGeometry(0.008, 0.008, 0.62, 5);
+  disposables.push(legGeo, torsoGeo, cloakGeo, headGeo, staffGeo);
 
   const leftLeg = new THREE.Mesh(legGeo, silhouetteMat);
-  leftLeg.position.set(-0.016, 0.08, 0);
+  leftLeg.position.set(-0.026, 0.135, 0);
   const rightLeg = new THREE.Mesh(legGeo, silhouetteMat);
-  rightLeg.position.set(0.016, 0.08, 0);
+  rightLeg.position.set(0.026, 0.135, 0);
   const torso = new THREE.Mesh(torsoGeo, silhouetteMat);
-  torso.position.set(0, 0.22, 0);
+  torso.position.set(0, 0.36, 0);
   const cloak = new THREE.Mesh(cloakGeo, silhouetteMat);
-  cloak.position.set(0, 0.16, 0);
+  cloak.position.set(0, 0.26, 0);
   const head = new THREE.Mesh(headGeo, silhouetteMat);
-  head.position.set(0, 0.325, 0);
+  head.position.set(0, 0.535, 0);
+  const staff = new THREE.Mesh(staffGeo, silhouetteMat);
+  staff.position.set(0.085, 0.31, 0.02);
+  staff.rotation.z = -0.06;
 
-  observerGroup.add(leftLeg, rightLeg, torso, cloak, head);
+  observerGroup.add(leftLeg, rightLeg, torso, cloak, head, staff);
   observerGroup.position.set(
     Math.cos(OBSERVER_ANGLE) * OBSERVER_RADIUS,
     0.02,
     Math.sin(OBSERVER_ANGLE) * OBSERVER_RADIUS
   );
-  observerGroup.lookAt(0, 0.18, 0);
+  observerGroup.lookAt(0, 0.3, 0);
   observerGroup.renderOrder = 6;
   group.add(observerGroup);
 

@@ -6,8 +6,10 @@ import {
   ChevronRight,
   ChevronUp,
   Download,
+  Move3d,
   Pause,
   Play,
+  RotateCcw,
   Shuffle,
   SlidersHorizontal,
 } from 'lucide-react';
@@ -17,6 +19,7 @@ import type { GeneratorParams } from './ArborVortexCanvas';
 interface GeneratorDockProps {
   params: GeneratorParams;
   onChange: (patch: Partial<GeneratorParams>) => void;
+  onReset: () => void;
   onExportPng: () => void;
   open: boolean;
   onToggleOpen: () => void;
@@ -27,6 +30,7 @@ const PALETTE_LIST = Object.values(PALETTES);
 export function GeneratorDock({
   params,
   onChange,
+  onReset,
   onExportPng,
   open,
   onToggleOpen,
@@ -35,23 +39,30 @@ export function GeneratorDock({
   const themeDropdownRef = useRef<HTMLDivElement | null>(null);
   const activePalette = PALETTES[params.paletteId];
 
-  // Keyboard shortcut: H to toggle controls drawer, Escape to close theme dropdown
+  // Keyboard shortcuts: H toggles dock, Space toggles play/pause, Escape closes dropdown
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && themeMenuOpen) {
         setThemeMenuOpen(false);
         return;
       }
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) {
+      if (
+        e.target instanceof HTMLInputElement ||
+        e.target instanceof HTMLTextAreaElement ||
+        e.target instanceof HTMLButtonElement
+      ) {
         return;
       }
       if (e.key === 'h' || e.key === 'H') {
         onToggleOpen();
+      } else if (e.code === 'Space') {
+        e.preventDefault();
+        onChange({ paused: !params.paused });
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [onToggleOpen, themeMenuOpen]);
+  }, [onToggleOpen, onChange, params.paused, themeMenuOpen]);
 
   // Close theme dropdown when clicking outside or collapsing dock
   useEffect(() => {
@@ -80,13 +91,13 @@ export function GeneratorDock({
   };
 
   return (
-    <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-30 flex flex-col items-center w-[min(920px,calc(100vw-24px))] pointer-events-none">
-      {/* Collapse / expand handle (always clean, no backdrop-filter over WebGL) */}
+    <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-30 flex flex-col items-center w-[min(980px,calc(100vw-24px))] pointer-events-none">
+      {/* Collapse / expand handle (solid dark surface — zero backdrop-filter over WebGL) */}
       <button
         type="button"
         onClick={onToggleOpen}
         aria-expanded={open}
-        className="pointer-events-auto inline-flex items-center gap-2 px-3.5 py-1.5 rounded-t-lg rounded-b-lg border border-white/12 bg-[#0a0b0e]/95 text-[12px] font-medium text-white/75 hover:text-white hover:border-white/25 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40 whitespace-nowrap shrink-0 cursor-pointer"
+        className="pointer-events-auto inline-flex items-center gap-2 px-3.5 py-1.5 rounded-lg border border-white/12 bg-[#0a0b0e]/95 text-[12px] font-medium text-white/75 hover:text-white hover:border-white/25 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40 whitespace-nowrap shrink-0 cursor-pointer"
       >
         <SlidersHorizontal className="w-3.5 h-3.5 text-white/65" />
         <span>{open ? 'Hide Generator Controls' : 'Generator Controls'}</span>
@@ -104,9 +115,9 @@ export function GeneratorDock({
           aria-label="Generative art controls"
           className="pointer-events-auto mt-2 w-full rounded-xl border border-white/12 bg-[#090a0d]/96 px-4 py-3.5 shadow-2xl"
         >
-          <div className="flex flex-wrap items-center justify-between gap-x-5 gap-y-3">
-            {/* Seed Navigator (Art Blocks / algorithmic-art inspired reproducibility) */}
-            <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
+            {/* Seed Navigator */}
+            <div className="flex items-center gap-1.5">
               <span className="text-[11px] font-medium text-white/45 whitespace-nowrap">Seed</span>
               <div className="flex items-center rounded-lg border border-white/12 bg-black/80 overflow-hidden">
                 <button
@@ -117,7 +128,7 @@ export function GeneratorDock({
                 >
                   <ChevronLeft className="w-3.5 h-3.5" />
                 </button>
-                <span className="px-2.5 text-[12px] font-mono tabular-nums text-white select-all">
+                <span className="px-2 text-[12px] font-mono tabular-nums text-white select-all">
                   #{params.seed}
                 </span>
                 <button
@@ -174,7 +185,7 @@ export function GeneratorDock({
                 <div
                   role="listbox"
                   aria-label="Arbor color themes"
-                  className="absolute bottom-full left-0 mb-2 w-[210px] rounded-lg border border-white/15 bg-[#0a0b0e] p-1 shadow-2xl z-40"
+                  className="absolute bottom-full left-0 mb-2 w-[212px] rounded-lg border border-white/15 bg-[#0a0b0e] p-1 shadow-2xl z-40"
                 >
                   {PALETTE_LIST.map((p) => {
                     const selected = params.paletteId === p.id;
@@ -215,7 +226,7 @@ export function GeneratorDock({
             </div>
 
             {/* Sliders: Orbit Speed, Canopy Density, Luminance */}
-            <div className="flex flex-wrap items-center gap-4">
+            <div className="flex flex-wrap items-center gap-3.5">
               <label className="flex items-center gap-2 text-[11px] text-white/55 whitespace-nowrap">
                 <span>Orbit</span>
                 <input
@@ -225,7 +236,7 @@ export function GeneratorDock({
                   step={0.05}
                   value={params.speed}
                   onChange={(e) => onChange({ speed: parseFloat(e.target.value) })}
-                  className="arbor-slider w-20"
+                  className="arbor-slider w-16"
                 />
                 <span className="font-mono tabular-nums text-white/75 w-7 text-right">
                   {params.speed.toFixed(1)}x
@@ -241,7 +252,7 @@ export function GeneratorDock({
                   step={0.1}
                   value={params.density}
                   onChange={(e) => onChange({ density: parseFloat(e.target.value) })}
-                  className="arbor-slider w-20"
+                  className="arbor-slider w-16"
                 />
                 <span className="font-mono tabular-nums text-white/75 w-8 text-right">
                   {Math.round(params.density * 100)}%
@@ -257,13 +268,28 @@ export function GeneratorDock({
                   step={0.05}
                   value={params.glow}
                   onChange={(e) => onChange({ glow: parseFloat(e.target.value) })}
-                  className="arbor-slider w-16"
+                  className="arbor-slider w-14"
                 />
               </label>
             </div>
 
-            {/* Playback & Export Actions */}
-            <div className="flex items-center gap-2">
+            {/* Playback, Parallax, Reset & Export Actions */}
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => onChange({ parallax: !params.parallax })}
+                aria-pressed={params.parallax}
+                title={params.parallax ? 'Disable mouse parallax' : 'Enable mouse parallax'}
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-[12px] transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  params.parallax
+                    ? 'border-white/25 bg-white/10 text-white'
+                    : 'border-white/12 bg-black/80 text-white/55 hover:text-white'
+                }`}
+              >
+                <Move3d className="w-3.5 h-3.5" />
+                <span>Parallax</span>
+              </button>
+
               <button
                 type="button"
                 onClick={() => onChange({ paused: !params.paused })}
@@ -280,6 +306,16 @@ export function GeneratorDock({
                     <span>Pause</span>
                   </>
                 )}
+              </button>
+
+              <button
+                type="button"
+                onClick={onReset}
+                aria-label="Reset generator defaults"
+                title="Reset defaults"
+                className="p-1.5 rounded-lg border border-white/12 bg-black/80 text-white/70 hover:text-white hover:border-white/25 transition-colors cursor-pointer"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
               </button>
 
               <button

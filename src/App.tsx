@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArborFooter } from './components/ArborFooter';
+import {
+  ArborVortexCanvas,
+  type ArborCanvasHandle,
+  type GeneratorParams,
+} from './components/ArborVortexCanvas';
 import { GeneratorDock } from './components/GeneratorDock';
-import type { ArborCanvasHandle, GeneratorParams } from './components/ArborVortexCanvas';
 
 const DEFAULT_PARAMS: GeneratorParams = {
   seed: 2026,
@@ -40,8 +43,8 @@ export default function App() {
   }, []);
 
   return (
-    <main id="top" className="min-h-screen w-full bg-black text-white">
-      <ArborFooter canvasRef={canvasRef} params={params} />
+    <main className="relative h-screen w-screen overflow-hidden bg-black text-white">
+      <ArborVortexCanvas ref={canvasRef} params={params} className="h-full w-full" />
       <GeneratorDock
         params={params}
         onChange={handlePatch}

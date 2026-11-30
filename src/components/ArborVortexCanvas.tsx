@@ -20,6 +20,8 @@ export interface ArborCanvasHandle {
 
 interface ArborVortexCanvasProps {
   params: GeneratorParams;
+  className?: string;
+  topFade?: boolean;
 }
 
 function detectSoftwareGl(): boolean {
@@ -38,7 +40,7 @@ function detectSoftwareGl(): boolean {
 }
 
 export const ArborVortexCanvas = forwardRef<ArborCanvasHandle, ArborVortexCanvasProps>(
-  function ArborVortexCanvas({ params }, ref) {
+  function ArborVortexCanvas({ params, className = '', topFade = false }, ref) {
     const mountRef = useRef<HTMLDivElement | null>(null);
     const paramsRef = useRef<GeneratorParams>(params);
     paramsRef.current = params;
@@ -342,15 +344,16 @@ export const ArborVortexCanvas = forwardRef<ArborCanvasHandle, ArborVortexCanvas
     }
 
     return (
-      <div className="relative w-full h-full overflow-hidden bg-black">
+      <div className={`relative w-full h-full overflow-hidden bg-black ${className}`}>
         {/* Dedicated empty mount node for Three.js WebGL canvas */}
         <div ref={mountRef} className="w-full h-full" />
 
-        {/* Subtle top gradient feather so the tree crown melts seamlessly beneath the footer divider */}
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-x-0 top-0 h-24 bg-gradient-to-b from-black via-black/45 to-transparent"
-        />
+        {topFade && (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-0 top-0 h-24 bg-gradient-to-b from-black via-black/45 to-transparent"
+          />
+        )}
       </div>
     );
   }
